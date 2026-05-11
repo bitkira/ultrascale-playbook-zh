@@ -1,43 +1,55 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<html lang="zh-CN">
 <head>
-  <meta charset="utf-8" />
-  <meta name="generator" content="pandoc" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>超大规模训练实战手册：在 GPU 集群上训练 LLM</title>
-  <style>
-    /* Default styles provided by pandoc.
-    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
-    */
-    code{white-space: pre-wrap;}
-    span.smallcaps{font-variant: small-caps;}
-    div.columns{display: flex; gap: min(4vw, 1.5em);}
-    div.column{flex: auto; overflow-x: auto;}
-    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
-    /* The extra [class] is a hack that increases specificity enough to
-       override a similar rule in reveal.js */
-    ul.task-list[class]{list-style: none;}
-    ul.task-list li input[type="checkbox"] {
-      font-size: inherit;
-      width: 0.8em;
-      margin: 0 0.8em 0.2em -1.6em;
-      vertical-align: middle;
-    }
-  </style>
-  <link rel="stylesheet" href="styles.css" />
-  <script defer=""
-  src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js"
-  type="text/javascript"></script>
+  <script src="distill.bundle.js" type="module" fetchpriority="high" blocking></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" defer></script>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="page-shell">
-<header id="title-block-header">
-<h1 class="title">超大规模训练实战手册：在 GPU 集群上训练 LLM</h1>
-</header>
-<nav id="TOC" role="doc-toc">
-<ul>
-<li><a href="#超大规模训练实战手册"
-id="toc-超大规模训练实战手册">超大规模训练实战手册：</a>
+<d-front-matter>
+<script id="distill-front-matter" type="text/json">{
+  "title": "超大规模训练实战手册：在 GPU 集群上训练 LLM",
+  "description": "The Ultra-Scale Playbook 的中文翻译版。",
+  "published": "2026-05-11",
+  "affiliation": {"name": "Hugging Face / Chinese translation"},
+  "authors": [
+    {"author": "Nouamane Tazi", "authorURL": "https://huggingface.co/nouamanetazi"},
+    {"author": "Ferdinand Mom", "authorURL": "https://huggingface.co/3outeille"},
+    {"author": "Haojun Zhao", "authorURL": "https://huggingface.co/zzhhjjj"},
+    {"author": "Phuc Nguyen", "authorURL": "https://huggingface.co/neuralink"},
+    {"author": "Mohamed Mekkouri", "authorURL": "https://huggingface.co/medmekk"},
+    {"author": "Leandro Werra", "authorURL": "https://huggingface.co/lvwerra"},
+    {"author": "Thomas Wolf", "authorURL": "https://huggingface.co/thomwolf"}
+  ],
+  "katex": {
+    "delimiters": [
+      {"left": "$$", "right": "$$", "display": false}
+    ]
+  }
+}</script>
+</d-front-matter>
+<d-title>
+  <h1 class="l-page">超大规模训练实战手册：<br>在 GPU 集群上训练 LLM</h1>
+  <div id="title-plot" class="title-plot l-screen">
+    <div class="banner-frame-wrap">
+      <iframe class="banner-frame" src="banner.html" title="Ultra-Scale Playbook scaling experiment visualization" loading="eager"></iframe>
+    </div>
+    <p class="banner-caption">我们完成了 4000 多次扩展实验，实验规模最高达到 512 块 GPU，并测量了吞吐量（标记大小）和 GPU 利用率（标记颜色）。注意，在这个可视化中，这两项指标都按模型规模做了归一化。</p>
+  </div>
+</d-title>
+<div class="action-row">
+  <a href="https://huggingface.co/spaces/nanotron/ultrascale-playbook">原文页面</a>
+  <a href="ultra_blog.zh.md">Markdown 版</a>
+  <a href="SOURCE_INFO.md">来源说明</a>
+</div>
+<d-byline></d-byline>
+<d-article>
+  <d-contents>
+  <nav id="TOC" role="doc-toc">
+<h3>目录</h3>
 <ul>
 <li><a href="#高层概览" id="toc-高层概览">高层概览</a></li>
 <li><a href="#第一步在单块-gpu-上训练"
@@ -143,21 +155,9 @@ id="toc-a2llm-训练中的典型尺度">A2：LLM 训练中的典型尺度</a></l
 id="toc-a3计算通信重叠的数学">A3：计算/通信重叠的数学</a></li>
 <li><a href="#引用" id="toc-引用">引用</a></li>
 </ul></li>
-</ul></li>
 </ul>
 </nav>
-
-<main>
-<h1 id="超大规模训练实战手册">超大规模训练实战手册：</h1>
-<p>在 GPU 集群上训练 LLM</p>
-<p class="source-note">
-原文此处为交互式可视化 banner；可在
-<a href="https://huggingface.co/spaces/nanotron/ultrascale-playbook">Hugging
-Face 原页面</a> 查看。
-</p>
-<p>我们完成了 4000 多次扩展实验，实验规模最高达到 512 块
-GPU，并测量了吞吐量（标记大小）和 GPU
-利用率（标记颜色）。注意，在这个可视化中，这两项指标都按模型规模做了归一化。</p>
+  </d-contents>
 <p>成千上万块 GPU 完美协同地运转。训练当今最强大的 AI
 模型，所需要的正是这样的场面：一场由计算能力组成的交响，而直到不久前，这还几乎只属于顶尖研究实验室。开源改变了这一局面，但并没有完全改变。是的，你可以下载最新的
 <a href="https://huggingface.co/meta-llama">Llama</a> 或 <a
@@ -167,8 +167,7 @@ href="https://ai.meta.com/research/publications/the-llama-3-herd-of-models/">技
 href="https://github.com/deepseek-ai/DeepSeek-R1/blob/main/DeepSeek_R1.pdf">实验</a>报告。但最具挑战性的部分，也就是训练代码、协调
 GPU
 来训练这些庞大系统所需的知识和技术，仍然笼罩在复杂性之中，并分散在一系列彼此割裂的论文以及往往并不公开的代码库里。</p>
-<p>阅读时间：2-4 天。<br />
-为了获得最佳阅读体验，我们建议不要使用手机阅读。</p>
+<aside>阅读时间：2-4 天。<br>为了获得最佳阅读体验，我们建议不要使用手机阅读。</aside>
 <p>这本开源书正是为了改变这种局面而来。我们会从基础开始，带你掌握将大语言模型训练从一块
 GPU 扩展到几十块、几百块乃至上千块 GPU
 所需的知识，并用实际代码示例和可复现的 benchmark 来说明理论。</p>
@@ -177,9 +176,9 @@ ZeRO、kernel fusion 等各种技术，目的是确保 GPU
 始终保持尽可能高的利用率。这会显著缩短训练时间，并充分利用这些昂贵的硬件。进一步说，扩大
 AI
 训练规模所面对的挑战并不止于构建初始模型。许多团队发现，在专门数据上微调大模型往往能得到最佳结果，而这通常也会涉及同样的分布式训练技术。在本书中，我们会沿着一条主线，逐步讲解所有这些技术，从最简单的技术讲到最精细复杂的技术，同时理解每种方法从何而来。</p>
-<p>如果你有问题或意见，请在 <a
+<aside>如果你有问题或意见，请在 <a
 href="https://huggingface.co/spaces/nanotron/ultrascale-playbook/discussions?status=open&amp;type=discussion">Community
-tab</a> 开启讨论！</p>
+tab</a> 开启讨论！</aside>
 <p>我们假设你对当前的 LLM
 架构有一些简单的基础知识，并大致熟悉深度学习模型是如何训练的，但你可以总体上是分布式训练的新手。如果需要，关于模型训练的基础知识，可以参考
 <a href="https://www.deeplearning.ai">DeepLearning.ai</a>
@@ -3731,7 +3730,7 @@ size h、下一个流水线阶段中的层数，以及硬件的计算能力与 P
       author={Nouamane Tazi, Ferdinand Mom, Haojun Zhao, Phuc Nguyen, Mohamed Mekkouri, Leandro Werra, Thomas Wolf},
       year={2025},
 }</code></pre>
-</main>
-</div>
+
+</d-article>
 </body>
 </html>
