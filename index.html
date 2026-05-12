@@ -111,18 +111,18 @@ id="toc-zero-bubble-和-dualpipe">Zero Bubble 和 DualPipe</a></li>
 <li><a href="#寻找最佳训练配置"
 id="toc-寻找最佳训练配置">寻找最佳训练配置</a>
 <ul>
-<li><a href="#step-1-让一个训练-step-放进显存"
-id="toc-step-1-让一个训练-step-放进显存">Step 1: 让一个训练 step
-放进显存</a></li>
+<li><a href="#step-1-让一个训练步放进显存"
+id="toc-step-1-让一个训练步放进显存">Step 1:
+让一个训练步放进显存</a></li>
 <li><a href="#step-2-达到目标全局-batch-size"
 id="toc-step-2-达到目标全局-batch-size">Step 2: 达到目标全局 batch
 size</a></li>
 <li><a href="#step-3-优化训练吞吐量" id="toc-step-3-优化训练吞吐量">Step
 3: 优化训练吞吐量</a></li>
-<li><a href="#对数千种配置进行-benchmark"
-id="toc-对数千种配置进行-benchmark">对数千种配置进行 benchmark</a></li>
-<li><a href="#关于-benchmark-的经验教训"
-id="toc-关于-benchmark-的经验教训">关于 benchmark 的经验教训</a></li>
+<li><a href="#对数千种配置进行基准测试"
+id="toc-对数千种配置进行基准测试">对数千种配置进行基准测试</a></li>
+<li><a href="#关于基准测试的经验教训"
+id="toc-关于基准测试的经验教训">关于基准测试的经验教训</a></li>
 </ul></li>
 <li><a href="#深入-gpu融合线程混合" id="toc-深入-gpu融合线程混合">深入
 GPU：融合、线程、混合</a>
@@ -130,7 +130,7 @@ GPU：融合、线程、混合</a>
 <li><a href="#gpu-入门" id="toc-gpu-入门">GPU 入门</a></li>
 <li><a href="#如何用-kernel-提升性能"
 id="toc-如何用-kernel-提升性能">如何用 kernel 提升性能？</a></li>
-<li><a href="#融合-kernels" id="toc-融合-kernels">融合 Kernels</a></li>
+<li><a href="#融合-kernel" id="toc-融合-kernel">融合 Kernel</a></li>
 <li><a href="#flash-attention-1-3" id="toc-flash-attention-1-3">Flash
 Attention 1-3</a></li>
 <li><a href="#混合精度训练" id="toc-混合精度训练">混合精度训练</a></li>
@@ -2050,12 +2050,12 @@ bubble 的状态。</p>
 all-to-all 通信开销”。</p>
 <p>我们通过总结 ZeroBubble 工作，简要看看这能如何实现；它是 DualPipe
 的前身。ZeroBubble
-的基本观察是，矩阵乘法的反向传播其实涉及两个彼此分离的操作：针对输入的
-backward operation (B)，以及针对权重的 backward operation (W)：</p>
+的基本观察是，矩阵乘法的反向传播其实涉及两个彼此分离的操作：针对输入的反向操作
+(B)，以及针对权重的反向操作 (W)：</p>
 <p>虽然
 B（输入的反向传播）的输出是执行更低层反向传播所必需的，但权重的反向传播
-W 对剩余反向传播来说并非必要，通常只需要在 optimizer step
-之前执行即可。我们可以在下面的图中看到这一点：</p>
+W
+对剩余反向传播来说并非必要，通常只需要在优化器步骤之前执行即可。我们可以在下面的图中看到这一点：</p>
 <figure>
 <img
 src="https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/pp_zerobubble_compgraph.png"
@@ -2103,7 +2103,7 @@ DualPipe schedule
 Mixture-of-Experts，欢迎阅读我们前段时间发布的 <a
 href="https://huggingface.co/blog/moe">这篇更短的旧博客文章</a>，它应该会帮助你更好地理解一般意义上的
 Mixture-of-Experts (MoE) 架构。</p>
-<p>Mixture-of-expert 模型最近随着 GPT-4、Mixtral，以及更近的
+<p>Mixture-of-Experts 模型最近随着 GPT-4、Mixtral，以及更近的
 DeepSeek-V3/R1
 等模型获得了更多关注和能见度。基本思想是，与其每层只有一个 feedforward
 模块，我们可以拥有多个并行模块，并把 token
@@ -2137,8 +2137,9 @@ alt="ep_schema.png" />
 <p>但我们先不要跑得太快；下一节会专门讨论不同并行策略之间的所有交互，所以如果你现在还不理解最后这张图，不用担心。</p>
 <p>实践中，有一些技巧可以让 EP
 高效工作，而且它们与模型设计紧密相关。例如，DeepSeek-V3 会在 router
-中强制施加一个约束，确保每个 token 最多发送到 M 个节点（在他们的案例中是
-4 个），从而让 token
+中强制施加一个约束，确保每个 token 最多发送到 <span
+class="math inline">\(M\)</span> 个节点（在他们的案例中是 4 个），从而让
+token
 保持在单个节点内并减少通信开销。虽然专家并行已经存在了一段时间，但随着
 MoE 架构获得更多关注，它现在才重新获得新的热度。</p>
 <p>我们计划很快在 picotron/nanotron 中加入一个更完整的 EP
@@ -2148,17 +2149,17 @@ MoE 架构获得更多关注，它现在才重新获得新的热度。</p>
 种并行策略：</p>
 <ol type="1">
 <li>数据并行 (DP) – 沿 batch 维度</li>
-<li>张量并行 (TP) - 沿 hidden dimension</li>
-<li>序列并行和上下文并行 (SP/CP) - 沿 sequence dimension</li>
-<li>流水线并行 (PP) - 沿 model layers</li>
-<li>专家并行 (EP) - 沿 model experts</li>
+<li>张量并行 (TP) - 沿 hidden dimension（隐藏维度）</li>
+<li>序列并行和上下文并行 (SP/CP) - 沿 sequence
+dimension（序列维度）</li>
+<li>流水线并行 (PP) - 沿 model layers（模型层）</li>
+<li>专家并行 (EP) - 沿 model experts（模型专家）</li>
 </ol>
 <p>以及 3 种 ZeRO 策略，它们可以与数据并行组合以减少显存占用：</p>
 <ol type="1">
-<li>ZeRO-1 – 在 DP 副本之间分片 optimizer states</li>
-<li>ZeRO-2 – 在 DP 副本之间分片 optimizer states 和 gradients</li>
-<li>ZeRO-3 – 在 DP 副本之间分片 optimizer states、gradients 和
-parameters</li>
+<li>ZeRO-1 – 在 DP 副本之间分片优化器状态</li>
+<li>ZeRO-2 – 在 DP 副本之间分片优化器状态和梯度</li>
+<li>ZeRO-3 – 在 DP 副本之间分片优化器状态、梯度和参数</li>
 </ol>
 <p>到了这个阶段，你很可能好奇的一点是：所有这些并行和 ZeRO
 策略彼此如何比较，又如何相互作用。换句话说，我们应该使用并高效组合哪些策略，又应该让哪些策略保持分离？</p>
@@ -2180,9 +2181,9 @@ layer”（作为模型的基本分片单元）。</p>
 </colgroup>
 <thead>
 <tr>
+<th></th>
 <th><strong>ZeRO-3</strong></th>
 <th><strong>流水线并行</strong></th>
-<th></th>
 </tr>
 </thead>
 <tbody>
@@ -2208,8 +2209,8 @@ layer”（作为模型的基本分片单元）。</p>
 </tr>
 <tr>
 <td>扩展考虑</td>
-<td>偏好较大的 mbs 和 seq\_len 来隐藏通信</td>
-<td>偏好较大的 来隐藏 bubble</td>
+<td>偏好较大的 <code>mbs</code> 和 <code>seq_len</code> 来隐藏通信</td>
+<td>偏好较大的 <code>grad_acc</code> 来隐藏 bubble</td>
 </tr>
 </tbody>
 </table>
@@ -2283,7 +2284,7 @@ alt="EP diagram" />
 <div class="note-box-content" data-markdown="1">
 <p>EP 和 DP
 在输入处理方面的这种相似性，是一些实现把专家并行视为数据并行子组的原因；关键区别在于，EP
-使用专门的 expert routing，而不是让所有 GPU
+使用专门的 expert routing（专家路由），而不是让所有 GPU
 通过相同模型副本处理输入。</p>
 </div>
 </div>
@@ -2292,7 +2293,7 @@ alt="EP diagram" />
 <ul>
 <li>张量并行（以及序列并行）通过同时分片权重和激活，影响整个模型中的计算。
 <ul>
-<li>Context Parallelism 主要影响 attention
+<li>上下文并行主要影响 attention
 layer，因为那里需要跨序列通信；其他层则在分片序列上独立运行。</li>
 <li>专家并行主要影响 MoE layer（它们替代标准 MLP block），attention
 和其他组件保持不变</li>
@@ -2431,8 +2432,7 @@ aria-hidden="true">5Dparallelism_8Bmemoryusage.svg</figcaption>
 <p>上一节里我们已经稍微触及了这个问题；现在让我们一步一步详细走过一个可能的决策流程。请记住，考虑到你的计算集群有各种物理属性、网络带宽、每个节点的
 GPU 数量、每块 GPU
 的显存等因素，你始终需要跑一些实验，才能为自己的计算集群找到最终的最优设置。</p>
-<h3 id="step-1-让一个训练-step-放进显存">Step 1: 让一个训练 step
-放进显存</h3>
+<h3 id="step-1-让一个训练步放进显存">Step 1: 让一个训练步放进显存</h3>
 <p>首先，我们需要弄清楚如何把一个完整的模型实例放到 GPU
 上。这里有两种总体情形。</p>
 <p><strong>GPU 充裕情形 🤑</strong> - 当你有大量可用 GPU 时：</p>
@@ -2509,18 +2509,15 @@ size
 GBS、模型规模、计算和通信之间取得最优平衡。</li>
 </ul></li>
 </ul>
-<h3 id="对数千种配置进行-benchmark">对数千种配置进行 benchmark</h3>
+<h3 id="对数千种配置进行基准测试">对数千种配置进行基准测试</h3>
 <p>现在我们已经讲完了逐步流程，接下来把这个搜索过程落到现实中。</p>
 <p>在 <a href="https://github.com/huggingface/nanotron">nanotron</a>
-仓库中，你会找到几个脚本，可以用来运行上面讨论过的所有实验，并在真实环境中对你自己的模型和集群进行
-benchmark。</p>
-<p>为了产出本书到目前为止介绍过的结果，我们自己也实际跑了
-benchmark，覆盖了<strong>数千种分布式配置</strong>，包含上面讨论过的每一种模型规模，以及大量可以尝试的集群配置（也就是
+仓库中，你会找到几个脚本，可以用来运行上面讨论过的所有实验，并在真实环境中对你自己的模型和集群进行基准测试。</p>
+<p>为了产出本书到目前为止介绍过的结果，我们自己也实际跑了基准测试，覆盖了<strong>数千种分布式配置</strong>，包含上面讨论过的每一种模型规模，以及大量可以尝试的集群配置（也就是
 1-64 个节点，每个节点 8xH100）。</p>
 <p>我们也想借这个机会向同事们道歉，因为我们占用了科研集群的大部分资源；同时，我们也原谅那些可能被低声说出来的威胁。</p>
-<p>现在，让我们退后一步，汇总并分析所有 benchmark
-的结果，看看在理论之外，我们是否能在真实世界数据上发现各种配置相互比较时的表现。</p>
-<p>下面所有 benchmark 都是在序列长度 4096、全局 batch size 为 1M token
+<p>现在，让我们退后一步，汇总并分析所有基准测试的结果，看看在理论之外，我们是否能在真实世界数据上发现各种配置相互比较时的表现。</p>
+<p>下面所有基准测试都是在序列长度 4096、全局 batch size 为 1M token
 的设置下进行的。我们收集了每种模型和集群规模下的所有最佳配置，并将它们画成了下面的热力图：</p>
 <figure>
 <img
@@ -2540,11 +2537,10 @@ size 上限。</p>
 <p>其次，更大的模型带来了不同的挑战。随着模型规模增加，显存需求会大幅增长。节点较少时会出现两种情况：要么模型根本放不下，要么勉强放得下，但由于运行在接近
 GPU 显存上限的位置而效率很低（例如 4 个节点上训练 80B
 参数模型的情形）。</p>
-<p>最后，我们的 benchmark
-表明，性能高度依赖实现质量。刚开始实现这两种并行策略时，张量并行（TP）的表现优于流水线并行（PP）。在优化
+<p>最后，我们的基准测试表明，性能高度依赖实现质量。刚开始实现这两种并行策略时，张量并行（TP）的表现优于流水线并行（PP）。在优化
 PP 代码之后，它变成了更快的选项。现在我们正在改进 TP
 实现中的通信重叠，因此预期它会重新取得性能领先。</p>
-<h3 id="关于-benchmark-的经验教训">关于 benchmark 的经验教训</h3>
+<h3 id="关于基准测试的经验教训">关于基准测试的经验教训</h3>
 <p>这本书的目标不仅是讨论理论和实现，也希望提供真实数据点。所以计划很简单：为每个模型和若干集群规模（也就是
 1-64 个节点，每个节点
 8xH100）运行所有可能的分布式配置。即使排除了不可能的配置，我们仍然需要运行数千个实验。</p>
@@ -2553,7 +2549,7 @@ PP 代码之后，它变成了更快的选项。现在我们正在改进 TP
 <li>PyTorch 进程有时无法正确清理
 <ul>
 <li>Slurm 作业管理器会强制终止作业，导致节点故障</li>
-<li>本应只需要几分钟的简单 benchmark 会拖成几个小时</li>
+<li>本应只需要几分钟的简单基准测试会拖成几个小时</li>
 <li>一些作业会无限期挂起</li>
 </ul></li>
 </ul>
@@ -2585,7 +2581,7 @@ PyTorch 团队的<a
 href="https://discuss.pytorch.org/t/distributed-w-torchtitan-introducing-async-tensor-parallelism-in-pytorch/209487">这篇博客文章</a>中找到一个例子。</p>
 <p>该关灯并激活 CUDA 模式了！</p>
 <h2 id="深入-gpu融合线程混合">深入 GPU：融合、线程、混合</h2>
-<p>你的浏览器不支持 audio 元素。</p>
+<p>你的浏览器不支持音频元素。</p>
 <p>如果你想给阅读体验加一点播客的感觉，可以在阅读时听听 NotebookLM
 主持人对本书以下几节的讨论。</p>
 <p>到目前为止，我们的讨论都集中在模型操作的高层组织上。我们在各种加速器之间移动计算，同时考虑总体显存约束和计算单元的高层调度。</p>
@@ -2682,10 +2678,12 @@ CUDA kernel 需要大量经验，并且学习曲线很陡。通常，更好的�
 triton kernel，来动态优化 PyTorch 代码。</p>
 <p>假设你想为一个名为 Exponential Linear Unit 的激活函数编写
 kernel：</p>
-(x) =
-<span class="math display">\[\begin{cases} e^x - 1 &amp; \text{if } x
-&lt; 0 \\\ x &amp; \text{if } x
-\geq 0 \end{cases}\]</span>
+<p><span class="math display">\[
+\text{ELU}(x) = \begin{cases}
+e^x - 1 &amp; \text{if } x &lt; 0 \\
+x &amp; \text{if } x \geq 0
+\end{cases}
+\]</span></p>
 <p>你可以先写一个简单的 pytorch 实现，然后只在顶部加上
 <code>@torch.compile</code> 装饰器：</p>
 <p><span class="citation"
@@ -2740,8 +2738,8 @@ ID，<code>block_start</code> 会计算每个 block 段的起始索引，而
 <code>num_elements</code> 以内的索引，并用 <code>tl.load</code>
 安全地加载数据。随后应用 ELU 函数，根据数值是否为负来修改它们，并用
 <code>tl.store</code> 将结果写回内存。</p>
-<p>当我们使用 <code>triton.testing.Benchmark</code> 对生成的 kernel 进行
-benchmark 时，得到如下性能：</p>
+<p>当我们使用 <code>triton.testing.Benchmark</code> 对生成的 kernel
+进行基准测试时，得到如下性能：</p>
 <figure>
 <img
 src="https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/torch-compile-triton-kernel.png"
@@ -2772,8 +2770,7 @@ kernel，在那里你可以访问所有底层低级细节。</p>
 <h4 id="内存合并memory-coalescing">内存合并（Memory Coalescing）</h4>
 <p>要有效利用全局内存的带宽，理解它的架构至关重要。在 CUDA
 设备中，全局内存是用 DRAM 实现的。</p>
-<p>Memory coalescing 利用了 DRAM
-传送数据的方式：每当访问一个内存地址时，DRAM
+<p>内存合并利用了 DRAM 传送数据的方式：每当访问一个内存地址时，DRAM
 会以突发方式传送数据，也就是传送一段连续内存位置的范围。每次访问一个
 DRAM 位置时，包含所请求位置在内的一串连续位置，会由 DRAM
 芯片中的多个感测电路并行读取。读取完成后，这些数据就可以作为一次突发快速传送给处理器。在
@@ -2800,30 +2797,29 @@ alt="image.png" />
 <figcaption aria-hidden="true">image.png</figcaption>
 </figure>
 <p>不过，当我们用 <code>ncu</code> 这样的工具对这个 kernel 做 profiling
-时，可以看到一些问题，包括较低的内存吞吐量和未 coalesced
-的内存访问。</p>
+时，可以看到一些问题，包括较低的内存吞吐量和未合并的内存访问。</p>
 <p><img
 src="https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/memorycoalescing2.png"
 alt="image.png" /> <img
 src="https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/memorycoalescing3.png"
 alt="image.png" /></p>
-<p>原因在于，在这个 kernel 中，同一个 block 中 Thread IDs 为
+<p>原因在于，在这个 kernel 中，同一个 block 中 Thread ID 为
 <code>(0, 0)</code> 和 <code>(1, 0)</code>
 的两个线程（它们最终会落在同一个 warp 中），都会从矩阵 <code>B</code>
 的同一列加载数据，但会从矩阵 <code>A</code>
 的不同行加载数据。由于矩阵元素按行主序存储（也就是同一行中的元素位于连续内存地址中，如下图所示），线程
-<code>(0, 0)</code> 会加载 A_{0,0}，而线程 <code>(1, 0)</code>
-会在第一次迭代 <code>i = 0</code> 中加载
-A_{1,0}。这些元素在内存中并不相邻，而且这种错位会出现在每次迭代中，因此会阻止内存访问被
-coalesced。</p>
+<code>(0, 0)</code> 会加载 <span
+class="math inline">\(A_{0,0}\)</span>，而线程 <code>(1, 0)</code>
+会在第一次迭代 <code>i = 0</code> 中加载 <span
+class="math inline">\(A_{1,0}\)</span>。这些元素在内存中并不相邻，而且这种错位会出现在每次迭代中，因此会阻止内存访问被合并。</p>
 <figure>
 <img
 src="https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/memorycoalescing4.png"
 alt="image.png" />
 <figcaption aria-hidden="true">image.png</figcaption>
 </figure>
-<p>为了提升 kernel 性能，我们可以把坐标 `<code>x</code> 和
-<code>y</code> 的计算方式改成下面这样：</p>
+<p>为了提升 kernel 性能，我们可以把坐标 <code>x</code> 和 <code>y</code>
+的计算方式改成下面这样：</p>
 <p>const int x = blockIdx.x * BLOCKSIZE + (threadIdx.x / BLOCKSIZE);
 const int y = blockIdx.y * BLOCKSIZE + (threadIdx.x % BLOCKSIZE); if (x
 &lt; M &amp;&amp; y &lt; N) { float tmp = 0.0; for (int i = 0; i &lt; K;
@@ -2904,8 +2900,8 @@ B</strong> 中的一个元素加载到共享内存。在这种场景中，实现
 的点积。一旦线程遍历完所有 tile，也就是横向遍历 <strong>Matrix
 A</strong>、纵向遍历 <strong>Matrix B</strong>，结果 sum 就会被存储到
 <strong>Matrix C</strong> 的相应位置。</p>
-<p>使用 ncu 对这个 kernel 进行 benchmark 时，我们注意到内存吞吐量提高到
-410 Gb / s，kernel 执行时间下降了约 43%，达到约 6.6 TFLOPs 的性能。</p>
+<p>使用 ncu 对这个 kernel 进行基准测试时，我们注意到内存吞吐量提高到 410
+Gb/s，kernel 执行时间下降了约 43%，达到约 6.6 TFLOPs 的性能。</p>
 <h4 id="线程粗化thread-coarsening">线程粗化（Thread Coarsening）</h4>
 <p>tiling 技术已经显著提升了 kernel 的性能。不过，当分析 warp
 states，也就是量化每种状态中花费了多少周期时，我们观察到如下结果：</p>
@@ -2916,8 +2912,8 @@ alt="image.png" />
 <figcaption aria-hidden="true">image.png</figcaption>
 </figure>
 <p>这些晦涩状态名的含义可以在 <a
-href="https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#metrics-reference">NVidia’s
-profiling Guide</a> 的 <strong>Warp Stall Reasons</strong>
+href="https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#metrics-reference">NVIDIA
+profiling guide</a> 的 <strong>Warp Stall Reasons</strong>
 部分找到。那里写道：</p>
 <p><em><code>"smsp__pcsamp_warps_issue_stalled_mio_throttle</code>: Warp
 was stalled waiting for the MIO (memory input/output) instruction queue
@@ -2928,32 +2924,33 @@ When caused by shared memory accesses, trying to use fewer but wider
 loads can reduce pipeline pressure.”</em></p>
 <p>所以看起来，warp
 正在停顿，等待共享内存访问返回！为了解决这个问题，我们可以应用一种称为
-<strong>Thread Coarsening</strong>
-的技术，它会把多个线程合并成一个更粗粒度的线程。由于每个粗粒度线程可以处理多个输出元素，这会显著减少共享内存访问。</p>
+<strong>Thread
+Coarsening</strong>（线程粗化）的技术，它会把多个线程合并成一个更粗粒度的线程。由于每个粗粒度线程可以处理多个输出元素，这会显著减少共享内存访问。</p>
 <p>让我们简要看一下编写或改进自定义 kernel
-时最后一个重要考量：<strong>Minimizing Control Divergence</strong>。</p>
+时最后一个重要考量：<strong>Minimizing Control
+Divergence</strong>（最小化控制流分歧）。</p>
 <h4
 id="最小化控制流分歧minimizing-control-divergence">最小化控制流分歧（Minimizing
 Control Divergence）</h4>
-<p>Streaming Multiprocessor（SM）被设计为使用 Single Instruction,
-Multiple Data（SIMD）模型执行一个 warp
+<p>Streaming Multiprocessor（SM，流式多处理器）被设计为使用 Single
+Instruction, Multiple Data（SIMD，单指令多数据）模型执行一个 warp
 中的所有线程。这意味着在任何给定时刻，都会为 warp
 内的所有线程取出并同时执行一条指令。当一个 warp
 被执行时，其中的线程会在数据的不同片段上运行，但遵循同一条指令，因此称为
 Single Instruction, Multiple Data。SIMD
 的主要优势是效率：负责取指和分发指令的控制硬件会在多个执行单元之间共享。这种设计将控制功能相关的硬件开销降到最低，让更大比例的硬件能够专注于提高算术吞吐量。</p>
 <p>当同一个 warp 内的线程走向不同执行路径时，就会发生 control
-divergence。例如，如果一个条件语句（比如 <code>if</code>
+divergence（控制流分歧）。例如，如果一个条件语句（比如 <code>if</code>
 语句）导致一些线程执行一个代码块，而其他线程执行另一个代码块，那么 warp
-就必须串行化这些执行过程，结果是空闲线程等待其他线程完成。为了最小化
-control divergence，我们需要设计 kernel，确保同一个 warp
+就必须串行化这些执行过程，结果是空闲线程等待其他线程完成。为了最小化控制流分歧，我们需要设计
+kernel，确保同一个 warp
 内的线程遵循相同的执行路径。可以通过重构代码来减少分支，使用能确保所有线程遵循相似执行路径的数据结构，或者采用
-predication 等技术来做到这一点。</p>
+predication（谓词化）等技术来做到这一点。</p>
 <hr />
 <p>我们已经介绍了编写自定义 kernel 以及提高 GPU
 操作性能和显存占用效率时的一些主要考量。但在进入真实例子之前，还有一个重要概念，也就是“kernel
-fusion”。</p>
-<h3 id="融合-kernels">融合 Kernels</h3>
+融合”。</p>
+<h3 id="融合-kernel">融合 Kernel</h3>
 <p>在前面几个地方，我们都提到过 GPU 和 CPU 操作可以是异步的。尤其是，CPU
 上的 host code 可以以非阻塞方式在 GPU 上调度工作负载。</p>
 <p>非阻塞对于重叠通信和计算很有用，正如一路上我们已经多次看到的那样；但它还可以扩展到一个更一般的思想：尽可能避免在
@@ -2976,13 +2973,14 @@ alt="image.png" />
 <p>与其把三角形送回全局内存、随后又读回来，不如一次性完成所有操作。</p>
 <p>如何避免这种来回移动呢？最好的方式是让 GPU
 尽可能自主。实现方法是把尽可能多的连续计算操作打包到一个单独的 kernel
-中交给 GPU 运行，这称为 “Fused Kernel”。</p>
+中交给 GPU 运行，这称为 “fused kernel”（融合 kernel）。</p>
 <p>对于一连串逐点操作，也就是对每个输入 token 独立执行的操作，fused
-kernel 尤其高效且容易编写。在这种情况下，先把计算结果带回 Global
-Memory，然后再把它们移到 SM memory 并启动一个新
+kernel
+尤其高效且容易编写。在这种情况下，先把计算结果带回全局内存，然后再把它们移到
+SM 内存并启动一个新
 kernel，是没有意义的。更高效的做法是在一连串计算完成之前，把所有值都保留在本地。</p>
-<p>在 Transformer 模型中，有很多地方可以应用这种 “fusing”
-方法：每当我们有一连串 point-wise 操作时，例如 Layer norms
+<p>在 Transformer 模型中，有很多地方可以应用这种
+“fusing”（融合）方法：每当我们有一连串 point-wise 操作时，例如 LayerNorm
 中涉及的计算。</p>
 <p>现在，我们已经具备了惊叹于 kernel
 工程真正杰作所需的全部理解：<strong><em>Flash
@@ -2993,8 +2991,8 @@ Attention</em></strong></p>
 计算，使其快得多，且显存效率也高得多。Flash Attention
 背后的思想是高效利用 GPU 的多种内存，避免过度依赖最慢的那一种：GPU
 的全局内存。</p>
-<p>请注意，GPU 的全局内存容易令人困惑地被称为 “High Bandwidth
-Memory”，即 HBM 🫠</p>
+<p>请注意，GPU 的全局内存有一个容易令人困惑的名字：“High Bandwidth
+Memory”（高带宽内存），即 HBM 🫠</p>
 <p>attention 机制的基础实现会在内存和 worker 之间产生大量传输。它需要在
 HBM 中物化 S 和 P 矩阵，这意味着结果需要被送到 HBM，然后再送回 SRAM
 以进行下一步计算：</p>
@@ -3018,7 +3016,7 @@ src="https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/ass
 alt="image.png" />
 <figcaption aria-hidden="true">image.png</figcaption>
 </figure>
-<p>来源：FlashAttention paper</p>
+<p>来源：FlashAttention 论文</p>
 <p>flash attention 的思想解决了模型训练中的许多瓶颈，因此很快成为所有
 Transformer 架构中执行 attention 的默认方式：</p>
 <ul>
@@ -3049,20 +3047,18 @@ href="https://pytorch.org/blog/flexattention/">FlexAttention</a>，这是一个�
 <hr />
 <p>到目前为止，这个操作融合小节中描述的技术，为了加速训练，都要求我们修改建模代码，并为某些操作编写自定义
 kernel。</p>
-<p>在低层深入计算操作本身的最后一节中，我们会看看一系列与建模代码无关、可用于任何模型的方法。它们应用极广，已经成为行业标准：<strong>Mixed
-Precision Training</strong>！</p>
+<p>在低层深入计算操作本身的最后一节中，我们会看看一系列与建模代码无关、可用于任何模型的方法。它们应用极广，已经成为行业标准：<strong>混合精度训练</strong>！</p>
 <h3 id="混合精度训练">混合精度训练</h3>
 <p>在本书前面的各节中，我们已经谈到过较低精度格式，以及它们对存储激活、参数和优化器状态所需显存的影响。现在是时候更深入地研究这些格式的细节，并更好地理解它们的权衡、优势和限制了。</p>
-<p>Mixed Precision
-Training，顾名思义，就是在训练时混合使用不同精度。PyTorch
+<p>混合精度训练，顾名思义，就是在训练时混合使用不同精度。PyTorch
 张量的默认数值精度是单精度浮点格式，也称为 FP32 或
 float32，这意味着每个存储的数字占用 32 bit 或 4
 byte。用于表示一个数字的可用 bit 被分成 3 个部分：</p>
 <ul>
-<li>Sign：第一位决定数字是正还是负
+<li>符号位（Sign）：第一位决定数字是正还是负
 <ul>
-<li>Mantissa：决定一个数字的有效数字</li>
-<li>Exponent：控制数字的数量级</li>
+<li>尾数（Mantissa）：决定一个数字的有效数字</li>
+<li>指数（Exponent）：控制数字的数量级</li>
 </ul></li>
 </ul>
 <figure>
@@ -3071,18 +3067,18 @@ src="https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/ass
 alt="sign-mantissa-exponent.svg" />
 <figcaption aria-hidden="true">sign-mantissa-exponent.svg</figcaption>
 </figure>
-<p>浮点数的原理可以通过回忆数字的科学计数法轻松说明，例如 - 5.734
-^{7}，其中首先是符号，然后是 mantissa 和
-exponent。这样，我们就可以用自适应精度来表示跨越宽广数量级范围的数字。虽然
+<p>浮点数的原理可以通过回忆数字的科学计数法轻松说明，例如 <span
+class="math inline">\(-5.734 \times
+10^{7}\)</span>，其中首先是符号，然后是尾数和指数。这样，我们就可以用自适应精度来表示跨越宽广数量级范围的数字。虽然
 float32 是默认格式，但 PyTorch 中还提供了一系列浮点格式：</p>
 <table>
 <thead>
 <tr>
-<th><strong>Format</strong></th>
-<th><strong>Total bits</strong></th>
-<th><strong>Sign</strong></th>
-<th><strong>Exponent</strong></th>
-<th><strong>Mantissa</strong></th>
+<th><strong>格式</strong></th>
+<th><strong>总 bit 数</strong></th>
+<th><strong>符号位</strong></th>
+<th><strong>指数</strong></th>
+<th><strong>尾数</strong></th>
 </tr>
 </thead>
 <tbody>
@@ -3123,13 +3119,12 @@ float32 是默认格式，但 PyTorch 中还提供了一系列浮点格式：</p
 </tr>
 </tbody>
 </table>
-<p>Note: 你可能会好奇 bfloat16 里的 “b” 来自哪里。这个格式是在 Google
+<p>注：你可能会好奇 bfloat16 里的 “b” 来自哪里。这个格式是在 Google
 Brain 开发的，因此这里的 “b” 代表 “brain”。</p>
 <p>减少总 bit
-数是有代价的（这里也没有免费的午餐），但我们可以在如何付出代价上有一些控制。我们可以在
-mantissa 或 exponent 上牺牲更多 bit。因此，也存在两种 float8 格式，根据
-exponent 和 mantissa
-命名，以便灵活选择最合适的格式。我们可以看看每种格式可能表示的数字范围：</p>
+数是有代价的（这里也没有免费的午餐），但我们可以在如何付出代价上有一些控制。我们可以在尾数或指数上牺牲更多
+bit。因此，也存在两种 float8
+格式，根据指数和尾数命名，以便灵活选择最合适的格式。我们可以看看每种格式可能表示的数字范围：</p>
 <figure>
 <img
 src="https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/mixedprecision.png"
@@ -3153,13 +3148,14 @@ alt="image.png" />
 的范围，但代价是牺牲了更多精度。对于 float8，情况甚至更严峻，因为 e4m3
 在 1-2 区间内只能表示 7 个数字，而 e5m2 只能表示 3 个数字。</p>
 <p>衡量一种格式分辨率的常见指标是 epsilon：1.00
-之后第一个可表示数字。可以看到，对于 float32 格式，10^{-4}
-是一个上界（实际是 1.19^{-7}）。对于 float16，它约为 10^{-3}，而 bfloat
-还要再高 10 倍。</p>
+之后第一个可表示数字。可以看到，对于 float32 格式，<span
+class="math inline">\(10^{-4}\)</span> 是一个上界（实际是 <span
+class="math inline">\(1.19^{-7}\)</span>）。对于 float16，它约为 <span
+class="math inline">\(10^{-3}\)</span>，而 bfloat 还要再高 10 倍。</p>
 <p>混合精度训练的思想，是在保持全精度训练性能的同时，使用这些较低精度格式中的一些。</p>
 <p>事实证明，我们<strong>不能</strong>完全放弃
 float32，通常仍然需要让某些部分保持全精度。这就是为什么低精度训练通常被称为
-<strong><em>mixed precision</em></strong> training。</p>
+<strong><em>mixed precision training</em></strong>（混合精度训练）。</p>
 <p>现在让我们先看看用 16 bit 训练模型，然后再看看能否更进一步，一路降到
 8 bit。</p>
 <h4 id="fp16-和-bf16-训练">FP16 和 BF16 训练</h4>
@@ -3167,16 +3163,16 @@ float32，通常仍然需要让某些部分保持全精度。这就是为什么�
 loss 发散。不过，最初的混合精度训练论文提出了三个技巧，使其能够匹配
 float32 训练：</p>
 <ol type="1">
-<li><strong>FP32 copy of weights</strong> ：float16
+<li><strong>权重的 FP32 副本</strong>：float16
 权重可能有两个问题。训练过程中，一些权重会变得非常小，并被舍入到
 0。不过，即使权重本身并不接近
 0，如果更新非常小，数量级差异也可能导致权重在加法过程中下溢。一旦权重变成
 0，由于不再有梯度信号通过，它们在余下训练中都会保持为 0。</li>
-<li><strong>Loss scaling</strong> ：梯度也有类似问题，因为梯度往往远小于
+<li><strong>损失缩放</strong>：梯度也有类似问题，因为梯度往往远小于
 1，因此存在下溢风险。一个简单但有效的策略是在反向传播前缩放
 loss，并在反向传播后反缩放梯度。这样可以确保反向传播过程中没有下溢，并且由于我们会在进一步处理梯度（例如
 clipping）和优化步骤之前反缩放，所以这种缩放不会影响训练。</li>
-<li><strong>Accumulation</strong> ：最后，当以 16-bit
+<li><strong>累积</strong>：最后，当以 16-bit
 精度执行某些算术操作（例如平均或求和）时，也可能遇到下溢或上溢。解决方法是在操作期间用
 float32 累积中间结果，只在最后把最终结果 cast 回 16 bit 精度。</li>
 </ol>
@@ -3196,9 +3192,9 @@ loss 发散，使其很难匹配更高精度训练的准确性。</p>
 <p>我们知道，对于固定模型规模，随着学习率升高，不稳定性会增加，这让 FP8
 预训练尤其棘手。</p>
 <p>下面是 FP8 训练中一个典型发散 loss 曲线的例子：</p>
-<p>首个成功的、非常大规模的 FP8 mixed precision 训练公开报告来自
+<p>首个成功的、非常大规模的 FP8 混合精度训练公开报告来自
 DeepSeek-V3。作者仔细分析了前向传播（Fprop）的每个操作，以及激活反向传播（Dgrad）和权重反向传播（Wgrad）。类似于
-BF16 mixed precision 训练，一些聚合操作和 master weights
+BF16 混合精度训练，一些聚合操作和 master weights
 会保留在更高精度，而操作本身则以 FP8 执行。</p>
 <figure>
 <img
@@ -3209,10 +3205,9 @@ alt="image.png" />
 <p>为了从高精度（例如 FP32 或 BF16）切换到范围更小的低精度（例如 FP16 或
 FP8），我们需要对激活值范围进行归一化，例如计算它们的绝对最大值。DeepSeek-V3
 进一步引入了一种特定量化方案，其中范围按 tile 归一化：inputs/activations
-使用 1x128，weights 和 scale elements 使用 128x128。这使归一化受到激活中
-outlier values
-的影响更弱。他们还提出了一些额外技巧，以进一步降低显存和通信占用；可以在
-DeepSeek-V3 technical report 的第 3.3 节中查看。</p>
+使用 1x128，weights 和 scale elements 使用
+128x128。这使归一化受到激活中离群值的影响更弱。他们还提出了一些额外技巧，以进一步降低显存和通信占用；可以在
+DeepSeek-V3 技术报告的第 3.3 节中查看。</p>
 <p>下面总结了几种已知的 FP8 训练方法：</p>
 <table>
 <colgroup>
@@ -3227,14 +3222,14 @@ DeepSeek-V3 technical report 的第 3.3 节中查看。</p>
 </colgroup>
 <thead>
 <tr>
-<th>GEMM’s precision</th>
-<th>Master model weights</th>
-<th>Accumulated gradients</th>
-<th>Model weights</th>
-<th>Gradients</th>
-<th>Optimizer States</th>
-<th>Total Memory</th>
-<th></th>
+<th>方法</th>
+<th>GEMM 精度</th>
+<th>主模型权重</th>
+<th>累积梯度</th>
+<th>模型权重</th>
+<th>梯度</th>
+<th>优化器状态</th>
+<th>总显存</th>
 </tr>
 </thead>
 <tbody>
@@ -3249,7 +3244,7 @@ DeepSeek-V3 technical report 的第 3.3 节中查看。</p>
 <td>4 + 4 + 2 + 2 + 4 + 4 = 20 bytes</td>
 </tr>
 <tr>
-<td>Above without FP32 grad accumulation</td>
+<td>上述方法但不做 FP32 梯度累积</td>
 <td>bf16</td>
 <td>fp32</td>
 <td>n/a</td>
@@ -3266,17 +3261,17 @@ DeepSeek-V3 technical report 的第 3.3 节中查看。</p>
 <td>fp32</td>
 <td>fp32</td>
 <td>fp32 + fp32</td>
-<td>4 + 4 + 4 + 4 = 16 bytes (20% reduction)</td>
+<td>4 + 4 + 4 + 4 = 16 bytes（降低 20%）</td>
 </tr>
 <tr>
-<td>FP8-LM’s O3 level</td>
+<td>FP8-LM 的 O3 级别</td>
 <td>fp8</td>
 <td>fp16</td>
 <td>fp16</td>
 <td>fp8</td>
 <td>fp8</td>
 <td>fp8 + fp16</td>
-<td>2 + 2 + 1 + 1 + 1 + 2 = 9 bytes (55%)</td>
+<td>2 + 2 + 1 + 1 + 1 + 2 = 9 bytes（55%）</td>
 </tr>
 <tr>
 <td>DeepSeek-V3</td>
@@ -3286,17 +3281,17 @@ DeepSeek-V3 technical report 的第 3.3 节中查看。</p>
 <td>fp8</td>
 <td>bf16</td>
 <td>bf16 + bf16</td>
-<td>4+4+1+2+2+2 = 15 (25%)</td>
+<td>4+4+1+2+2+2 = 15（25%）</td>
 </tr>
 <tr>
-<td>nanotron’s FP8</td>
+<td>nanotron 的 FP8</td>
 <td>fp8</td>
 <td>bf16</td>
 <td>fp32</td>
 <td>fp8</td>
 <td>fp8</td>
 <td>fp8 + fp8</td>
-<td>2 + 4 + 1 + 1 + 1 + 1 = 10 bytes (50%)</td>
+<td>2 + 4 + 1 + 1 + 1 + 1 = 10 bytes（50%）</td>
 </tr>
 </tbody>
 </table>
@@ -3331,14 +3326,12 @@ kernel，使某个操作在 GPU 上尽可能快地执行。</p>
 的少数人有关。从历史上看，这也许是真的；但随着 <a
 href="https://huggingface.co">AI builder community</a>
 和模型规模都在快速增长，使用分布式技术进行推理、微调和训练的人群也在指数级增加，分布式训练设置也变得越来越常见。因此，更深入地研究所有分布式相关内容，可能正当其时。</p>
-<p>这是一段漫长的学习旅程，但不只是对你而言！在 GPU 集群上运行数千个
-benchmark
-比我们预想的更具挑战，我们也想分享一些自己学习经历中的亮点。</p>
+<p>这是一段漫长的学习旅程，但不只是对你而言！在 GPU
+集群上运行数千个基准测试比我们预想的更具挑战，我们也想分享一些自己学习经历中的亮点。</p>
 <h3 id="那么接下来做什么">那么，接下来做什么？</h3>
 <p>你现在已经很好地概览了主要分布式训练概念，但与此同时，我们也只是触及了其中几个工具和技术的表面。深入一个主题的方式有很多，这里是我们推荐的一些步骤：</p>
 <ul>
-<li>仔细阅读一些里程碑式或非常新的论文。你可以在 References
-中找到一份非常详尽的清单，包含最有影响力的论文、博客文章和书籍。
+<li>仔细阅读一些里程碑式或非常新的论文。你可以在参考资料中找到一份非常详尽的清单，包含最有影响力的论文、博客文章和书籍。
 <ul>
 <li>从零开始，自己实现一个算法。通常，只有当你亲手实现过，一个方法才会真正融会贯通。</li>
 <li>深入一个广泛使用的框架并开始贡献：修 bug、回答
