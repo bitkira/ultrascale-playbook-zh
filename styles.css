@@ -958,6 +958,34 @@ d-article .figure-legend {
   color: var(--muted);
 }
 
+d-article .note-box {
+  grid-column: text;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 1.4rem 0;
+  padding: 1rem 1.25rem;
+  background: #f6f8fa;
+  border-left: 4px solid rgba(0, 0, 0, 0.55);
+  border-radius: 6px;
+}
+
+d-article .note-box-title {
+  margin: 0 0 0.7rem;
+  color: rgba(0, 0, 0, 0.76);
+  font-weight: 700;
+}
+
+d-article .note-box-content,
+d-article .note-box-content p,
+d-article .note-box-content li {
+  color: var(--text);
+}
+
+d-article .note-box-content > :last-child {
+  margin-bottom: 0;
+}
+
 .math,
 .mjx-container {
   max-width: 100%;
@@ -1063,4 +1091,58 @@ d-contents a:hover {
     grid-column: text;
     font-size: 0.9rem;
   }
+}
+
+html.dark {
+  color-scheme: dark;
+  --text: rgba(255, 255, 255, 0.9);
+  --muted: rgba(255, 255, 255, 0.68);
+  --line: rgba(255, 255, 255, 0.22);
+  --soft: #111;
+  --link: #8ec5ff;
+  background: #242525;
+}
+
+html.dark body,
+html.dark d-contents {
+  background: #242525;
+  color: var(--text);
+}
+
+html.dark .action-row a {
+  background: #111;
+  border-color: rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.86);
+}
+
+html.dark d-article a {
+  border-bottom-color: rgba(255, 255, 255, 0.42);
+}
+
+html.dark d-contents nav h3,
+html.dark d-contents a {
+  color: rgba(255, 255, 255, 0.76);
+}
+
+html.dark d-article pre,
+html.dark d-article :not(pre) > code {
+  background: #111;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+html.dark d-article th,
+html.dark d-article td {
+  border-bottom-color: rgba(255, 255, 255, 0.16);
+}
+
+html.dark d-article .note-box {
+  background: #111;
+  border-left-color: #888;
+}
+
+html.dark d-article .note-box-title,
+html.dark d-article .note-box-content,
+html.dark d-article .note-box-content p,
+html.dark d-article .note-box-content li {
+  color: var(--text);
 }

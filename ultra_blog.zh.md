@@ -429,7 +429,7 @@ $$
 bs = gbs = mbs \times grad\_acc \times dp
 $$
 
-这里 `grad_acc` 是梯度累积步数，`dp` 是用于数据并行的并行实例数量。
+这里 grad_acc 是梯度累积步数，dp 是用于数据并行的并行实例数量。
 
 给定一个目标全局批大小，我们就可以用梯度累积步数换取数据并行进程，从而加速训练。
 
@@ -510,11 +510,11 @@ $$
 
 如果不在 fp32 中累积梯度，总显存消耗就是 2\Psi + 2\Psi + 12\Psi；如果累积，则是 2\Psi + 6\Psi + 12\Psi。为简单起见，我们现在先关注没有 fp32 梯度累积的情况；不过你只需把额外字节加到梯度项中即可，而这个梯度项会受到 ZeRO-2 和 ZeRO-3 的影响。
 
-ZeRO 的思想是将这些对象在 DP ranks 之间分片，每个节点只存储这些内容的一片，并在需要时重构，从而按数据并行度 N_d 划分显存占用：
+ZeRO 的思想是将这些对象在 DP ranks 之间分片，每个节点只存储这些内容的一片，并在需要时重构，从而按数据并行度 $N_d$ 划分显存占用：
 
 ![zero_memory.svg](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/zero_memory.svg)
 
-这里 \Psi 表示参数数量，k 表示优化器状态的显存乘数（如我们刚刚看到的，对 Adam 来说 k=12），N_d 表示 DP degree。
+这里 $\Psi$ 表示参数数量，$k$ 表示优化器状态的显存乘数（如我们刚刚看到的，对 Adam 来说 $k=12$），$N_d$ 表示 DP degree。
 
 我们通过探索每个 ZeRO 阶段的工作方式来解释这张图及其数值。先从 ZeRO-1 开始。
 
@@ -559,7 +559,7 @@ ZeRO 的思想是将这些对象在 DP ranks 之间分片，每个节点只存�
 
 既然每个副本只需要拥有与优化器状态分片对应的梯度分片，那么像分片优化器状态一样分片梯度也很合理。在反向传播期间，我们不再对梯度执行 all-reduce，而是只执行一次 **_reduce-scatter_** 操作！这样每个 rank 只在显存中保留所需的 $\frac{1}{N_d}$ 梯度，相比 ZeRO-1 能节省更多显存。
 
-在 FP32 梯度累积的情况下，我们只需要保留 $\frac{1}{N_d}$ 的 `fp32_grads`，在其中累积来自 reduce-scatter 的 `bf16_grads`。并且在优化器步骤中使用这 $\frac{1}{N_d}$ 的 `fp32_grads`。
+在 FP32 梯度累积的情况下，我们只需要保留 $\frac{1}{N_d}$ 的 fp32_grads，在其中累积来自 reduce-scatter 的 bf16_grads。并且在优化器步骤中使用这 $\frac{1}{N_d}$ 的 fp32_grads。
 
 ![dp_zero2.gif](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/dp_zero2.gif)
 
@@ -1126,7 +1126,7 @@ MoE layer 的设计实际上让在 expert 维度上实现并行变得容易；�
 通信用于传输 | 权重 | 激活  
 编排 | 模型无关 | 模型无关  
 实现挑战 | 处理模型分区和通信很复杂 | 处理高效 PP schedule 很复杂  
-扩展考虑 | 偏好较大的 `mbs` 和 `seq_len` 来隐藏通信 | 偏好较大的 `grad_acc` 来隐藏 bubble  
+扩展考虑 | 偏好较大的 mbs 和 seq_len 来隐藏通信 | 偏好较大的 grad_acc 来隐藏 bubble
   
 可以看到，ZeRO-3 和 PP 解决的是同一个挑战，但采用不同方法；二者之间的选择取决于你决定把通信重点放在权重上还是激活上。虽然它们可以组合，但实践中并不常见，因为这么做需要显著增加全局 batch size 来摊薄通信成本，从而在全局 batch size、模型大小、网络带宽和训练效率之间形成权衡。如果你决定组合它们，应配置 ZeRO-3 在一系列 PP micro-batch 期间把权重保留在显存中，以尽可能减少不必要的通信开销。
 
@@ -1394,7 +1394,7 @@ x & \text{if } x \geq 0
 \end{cases}
 $$
 
-你可以先写一个简单的 pytorch 实现，然后只在顶部加上 `@torch.compile` 装饰器：
+你可以先写一个简单的 PyTorch 实现，然后只在顶部加上 `@torch.compile` 装饰器：
 
 @torch.compile def elu(x, alpha=1.0): return torch.where(x < 0, alpha *
 (torch.exp(x) - 1), x)
@@ -2318,24 +2318,24 @@ device='cuda') # Run the CUDA kernel vector_add.add_cuda(x, y, output)
 
 下面是一些快速的粗略量级：
 
-  * **输入 token：** 对于每个 batch，我们处理 seq \cdot mbs 个 token，其中 mbs 是微批大小，seq 是序列长度。
-  * **激活（hidden states）：** 对于单层，hidden state 张量大小是 seq \cdot mbs \cdot h 个元素。
-  * **模型权重和梯度：** 模型中的每个权重矩阵（比如 linears 中的矩阵）大约有 h^2 个元素。这是针对每个权重矩阵而言。梯度大小与权重相同。
-  * **优化器状态：** 对于每个权重矩阵（包含 h^2 个元素），如果你使用像 Adam 这样的优化器并采用混合精度训练，它会以 fp32 精度保存 momentum 和 variance 状态（2 \cdot h^2），再加上 fp32 的 master weights（h^2）。因此每个权重矩阵的 optimizer states 总量大约是 (6 \cdot h^2)。
+  * **输入 token：** 对于每个 batch，我们处理 $seq \cdot mbs$ 个 token，其中 mbs 是微批大小，seq 是序列长度。
+  * **激活（hidden states）：** 对于单层，hidden state 张量大小是 $seq \cdot mbs \cdot h$ 个元素。
+  * **模型权重和梯度：** 模型中的每个权重矩阵（比如 linears 中的矩阵）大约有 $h^2$ 个元素。这是针对每个权重矩阵而言。梯度大小与权重相同。
+  * **优化器状态：** 对于每个权重矩阵（包含 $h^2$ 个元素），如果你使用像 Adam 这样的优化器并采用混合精度训练，它会以 fp32 精度保存 momentum 和 variance 状态（$2 \cdot h^2$），再加上 fp32 的 master weights（$h^2$）。因此每个权重矩阵的 optimizer states 总量大约是 $(6 \cdot h^2)$。
   * **总模型参数：** 对于每个 Transformer block：
     * 注意力参数：
-      * QKV 投影：3h^2 个参数
-      * 输出投影：h^2 个参数
+      * QKV 投影：$3h^2$ 个参数
+      * 输出投影：$h^2$ 个参数
     * 带 GLU 的 MLP 参数：
-      * gate 和 up 投影：8h^2 个参数（2 个大小为 h \times 4h 的矩阵）
-      * down 投影：4h^2 个参数（1 个大小为 4h \times h 的矩阵）
-    * 每个 block 总计：使用 GLU MLP 时为 16h^2，不使用 GLU 时为 12h^2
-    * 对于完整模型：16h^2 \cdot num\_layers（使用 GLU）
+      * gate 和 up 投影：$8h^2$ 个参数（2 个大小为 $h \times 4h$ 的矩阵）
+      * down 投影：$4h^2$ 个参数（1 个大小为 $4h \times h$ 的矩阵）
+    * 每个 block 总计：使用 GLU MLP 时为 $16h^2$，不使用 GLU 时为 $12h^2$
+    * 对于完整模型：$16h^2 \cdot num\_layers$（使用 GLU）
     * 额外参数：
-      * 输入嵌入：vocab\_size \cdot h
-      * LM head：vocab\_size \cdot h（如果不与输入嵌入绑定）
-      * 位置嵌入（如果使用）：max\_seq\_len \cdot h
-  * **前向传播和反向传播计算量（FLOPs）：** 对前向传播 FLOPs 的非常粗略估计是 2 \cdot num\_tokens \cdot num\_params。而反向传播计算量是它的两倍：4 \cdot num\_tokens \cdot num\_params。
+      * 输入嵌入：$vocab\_size \cdot h$
+      * LM head：$vocab\_size \cdot h$（如果不与输入嵌入绑定）
+      * 位置嵌入（如果使用）：$max\_seq\_len \cdot h$
+  * **前向传播和反向传播计算量（FLOPs）：** 对前向传播 FLOPs 的非常粗略估计是 $2 \cdot num\_tokens \cdot num\_params$。而反向传播计算量是它的两倍：$4 \cdot num\_tokens \cdot num\_params$。
 
 ### A3：计算/通信重叠的数学
 
@@ -2345,12 +2345,14 @@ device='cuda') # Run the CUDA kernel vector_add.add_cuda(x, y, output)
 
 需要通信的梯度总大小是：
 
-  * 梯度 = 参数 ≈ num\_layers \cdot 16h^2
+  * 梯度 = 参数 ≈ $num\_layers \cdot 16h^2$
 
 在反向传播期间，这些梯度会以 bucket（默认 25MB）的形式通信。对每个 bucket 执行 all-reduce 的通信时间是：
 
+$$
 t_{comm} = t_{comm\_bucket} = \frac{bucket\_size \cdot 2(DP-1)}{DP \cdot
 peak\_bw}
+$$
 
 📝 说明
 
@@ -2358,68 +2360,82 @@ peak\_bw}
 
 反向传播的计算时间是：
 
+$$
 t_{compute} = \frac{4 \cdot num\_tokens \cdot num\_params}{peak\_flops}
+$$
 
 为了实现有效重叠，我们需要：
 
+$$
 \frac{t_{comm}}{t_{compute}} = \frac{num\_params}{2 \cdot num\_tokens} \cdot
 \frac{DP-1}{DP} \cdot \frac{peak\_flops}{peak\_bw} \leq 1
+$$
 
 这个比值有助于判断通信是否会成为训练瓶颈。当该比值小于 1 时，通信可以完全与计算重叠。
 
 #### ZeRO-3 (FSDP) 通信分析
 
-对于 ZeRO-3，参数和梯度会在 GPU 间分片。让我们分析一个模型的通信模式，其中每个 Transformer block 大小为 16h^2 个参数：
+对于 ZeRO-3，参数和梯度会在 GPU 间分片。让我们分析一个模型的通信模式，其中每个 Transformer block 大小为 $16h^2$ 个参数：
 
   * 对于前向传播中的每个 Transformer block：
-    * Allgather 参数：每个 rank 为 16h^2/DP 字节
+    * Allgather 参数：每个 rank 为 $16h^2/DP$ 字节
   * 对于反向传播中的每个 Transformer block：
-    * Allgather 参数：每个 rank 为 16h^2/DP 字节
-    * Reducescatter 梯度：每个 rank 为 16h^2/DP 字节
-  * 每个 block 的总通信量：3 \cdot 16h^2/DP 字节
-  * 完整模型的总通信量：3 \cdot num\_layers \cdot 16h^2/DP 字节
+    * Allgather 参数：每个 rank 为 $16h^2/DP$ 字节
+    * Reducescatter 梯度：每个 rank 为 $16h^2/DP$ 字节
+  * 每个 block 的总通信量：$3 \cdot 16h^2/DP$ 字节
+  * 完整模型的总通信量：$3 \cdot num\_layers \cdot 16h^2/DP$ 字节
 
 allgather 操作的通信时间是：
 
+$$
 t_{comm} = 16h^2 \cdot \frac{DP-1}{DP \cdot peak\_bw}
+$$
 
 一个 decoder layer 前向传播的计算时间是：
 
+$$
 t_{compute} = \frac{32 \cdot seq\_len \cdot mbs \cdot h^2}{peak\_flops}
+$$
 
 为了让计算与通信有效重叠，我们需要：
 
+$$
 \frac{t_{comm}}{t_{compute}} = \frac{1}{2 \cdot seq\_len \cdot mbs} \cdot
 \frac{DP-1}{DP} \cdot \frac{peak\_flops}{peak\_bw} \leq 1
+$$
 
 当这个比值小于 1 时，下一层参数的通信可以隐藏在当前层计算背后。
-
-`
 
 #### TP 通信分析
 
 对于张量并行（TP），在线性层期间，激活会在 GPU 间分片。让我们分析这种通信模式：
 
   * 对于前向传播中的每个 column linear：
-    * Allgather 激活：每个 rank 为 seq \cdot mbs \cdot h/TP 字节
+    * Allgather 激活：每个 rank 为 $seq \cdot mbs \cdot h/TP$ 字节
   * 对于反向传播中的每个 column linear：
-    * Reducescatter 梯度：每个 rank 为 seq \cdot mbs \cdot h/TP 字节
+    * Reducescatter 梯度：每个 rank 为 $seq \cdot mbs \cdot h/TP$ 字节
   * row linears 反过来也是如此。每个 Transformer block 有 2 个 column linears 和 2 个 row linears。
-  * 每个 block 的总通信量：8 \cdot seq \cdot mbs \cdot h/TP 字节
-  * 完整模型的总通信量：8 \cdot num\_layers \cdot seq \cdot mbs \cdot h/TP 字节
+  * 每个 block 的总通信量：$8 \cdot seq \cdot mbs \cdot h/TP$ 字节
+  * 完整模型的总通信量：$8 \cdot num\_layers \cdot seq \cdot mbs \cdot h/TP$ 字节
 
 让我们分析一下，是否可以把某一层的 allgather 通信与下一个 linear 的计算重叠起来。allgather 操作的通信时间是：
 
+$$
 t_{comm} = \frac{seq \cdot mbs \cdot h \cdot (TP-1)}{TP \cdot peak\_bw}
+$$
 
-而下一个 linear（参数为 h^2）的计算时间是：
+而下一个 linear（参数为 $h^2$）的计算时间是：
 
+$$
 t_{compute} = \frac{2 \cdot seq \cdot mbs \cdot h^2}{TP \cdot peak\_flops}
+$$
 
 为了实现有效重叠，我们希望通信时间小于计算时间：
 
+$$
 \frac{t_{comm}}{t_{compute}} = \frac{TP-1}{2 \cdot h} \cdot
 \frac{peak\_flops}{peak\_bw} \leq 1
+$$
 
 这个比值告诉我们，是否能成功把 allgather 通信隐藏在下一个 linear 的计算背后。有意思的是，这个比值只取决于 hidden size h 和张量并行度 TP，而不取决于序列长度或 batch size。
 
@@ -2428,25 +2444,31 @@ t_{compute} = \frac{2 \cdot seq \cdot mbs \cdot h^2}{TP \cdot peak\_flops}
 对于流水线并行（PP），激活和梯度会在流水线阶段之间通信。让我们分析这种通信模式：
 
   * 对于前向传播中的每个 microbatch：
-    * 接收并发送激活：2 \cdot seq \cdot mbs \cdot h 字节
+    * 接收并发送激活：$2 \cdot seq \cdot mbs \cdot h$ 字节
   * 对于反向传播中的每个 microbatch：
-    * 接收并发送梯度：2 \cdot seq \cdot mbs \cdot h 字节
-  * 每个 microbatch 的总通信量：4 \cdot seq \cdot mbs \cdot h 字节
-  * 对于梯度累积步数（gas），总通信量为：4 \cdot gas \cdot seq \cdot mbs \cdot h 字节
+    * 接收并发送梯度：$2 \cdot seq \cdot mbs \cdot h$ 字节
+  * 每个 microbatch 的总通信量：$4 \cdot seq \cdot mbs \cdot h$ 字节
+  * 对于梯度累积步数（gas），总通信量为：$4 \cdot gas \cdot seq \cdot mbs \cdot h$ 字节
 
 让我们分析一下，是否可以把激活/梯度通信与下一个 Transformer block 的计算重叠起来。下一个流水线阶段中 Transformer blocks 的计算时间是：
 
+$$
 t_{compute} = \frac{32 \cdot seq \cdot mbs \cdot h^2 \cdot
 num\_layers\_in\_next\_pp}{peak\_flops}
+$$
 
 而 P2P 传输的通信时间是：
 
+$$
 t_{comm} = \frac{seq \cdot mbs \cdot h}{peak\_bw}
+$$
 
 为了实现有效重叠，我们希望：
 
+$$
 \frac{t_{comm}}{t_{compute}} = \frac{peak\_flops}{32 \cdot h \cdot
 num\_layers\_in\_next\_pp \cdot peak\_bw} \leq 1
+$$
 
 与 TP 类似，这个比值与序列长度和 batch size 无关。它取决于 hidden size h、下一个流水线阶段中的层数，以及硬件的计算能力与 P2P 带宽能力之比。
 
