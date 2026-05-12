@@ -10,11 +10,11 @@
 阅读时间：2-4 天。  
 为了获得最佳阅读体验，我们建议不要使用手机阅读。
 
-这本开源书正是为了改变这种局面而来。我们会从基础开始，带你掌握将大语言模型训练从一块 GPU 扩展到几十块、几百块乃至上千块 GPU 所需的知识，并用实际代码示例和可复现的 benchmark 来说明理论。
+这本开源书正是为了改变这种局面而来。我们会从基础开始，带你掌握将大语言模型训练从一块 GPU 扩展到几十块、几百块乃至上千块 GPU 所需的知识，并用实际代码示例和可复现的基准测试来说明理论。
 
-随着用于训练这些模型的集群规模不断增长，人们发明了数据并行、张量并行、流水线并行、上下文并行，以及 ZeRO、kernel fusion 等各种技术，目的是确保 GPU 始终保持尽可能高的利用率。这会显著缩短训练时间，并充分利用这些昂贵的硬件。进一步说，扩大 AI 训练规模所面对的挑战并不止于构建初始模型。许多团队发现，在专门数据上微调大模型往往能得到最佳结果，而这通常也会涉及同样的分布式训练技术。在本书中，我们会沿着一条主线，逐步讲解所有这些技术，从最简单的技术讲到最精细复杂的技术，同时理解每种方法从何而来。
+随着用于训练这些模型的集群规模不断增长，人们发明了数据并行、张量并行、流水线并行、上下文并行，以及 ZeRO、kernel 融合等各种技术，目的是确保 GPU 始终保持尽可能高的利用率。这会显著缩短训练时间，并充分利用这些昂贵的硬件。进一步说，扩大 AI 训练规模所面对的挑战并不止于构建初始模型。许多团队发现，在专门数据上微调大模型往往能得到最佳结果，而这通常也会涉及同样的分布式训练技术。在本书中，我们会沿着一条主线，逐步讲解所有这些技术，从最简单的技术讲到最精细复杂的技术，同时理解每种方法从何而来。
 
-如果你有问题或意见，请在 [Community tab](https://huggingface.co/spaces/nanotron/ultrascale-playbook/discussions?status=open&type=discussion) 开启讨论！
+如果你有问题或意见，请在 [社区标签页](https://huggingface.co/spaces/nanotron/ultrascale-playbook/discussions?status=open&type=discussion) 开启讨论！
 
 我们假设你对当前的 LLM 架构有一些简单的基础知识，并大致熟悉深度学习模型是如何训练的，但你可以总体上是分布式训练的新手。如果需要，关于模型训练的基础知识，可以参考 [DeepLearning.ai](https://www.deeplearning.ai) 上的优秀课程，或 [PyTorch tutorial sections](https://pytorch.org/tutorials/beginner/basics/intro.html)。这本书可以看作一个三部曲的第二部分，接在我们第一篇关于预训练数据处理的博客之后，也就是所谓的「[FineWeb blog post](https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1)」。读完这两篇博客后，你应该已经拥有几乎全部核心知识，足以完整理解当今高性能 LLM 是如何构建出来的；剩下的只是关于数据混合和架构选择的一些最后调味，来补全这份配方（第三部分敬请期待……）。
 
@@ -74,7 +74,7 @@ FF 激活：ReLU GELU SwiGLU
 
 如果你更想看分布式训练视频，而不是阅读这篇博客或 picotron 代码，可以看看 [Ferdinand's YouTube channel](https://www.youtube.com/watch?v=u2VSwDDpaBM&list=PL-_armZiJvAnhcRr6yTJ0__f3Oi-LLi9S)。
 
-**真实训练效率 benchmark：**最后，如何_真正_扩展你的 LLM 训练，取决于你的基础设施，例如芯片类型、互连等，因此我们无法给出一个统一适用的配方。不过，我们会给出一种对多种设置进行 benchmark 的方法，而这也正是我们在自己的集群上所做的事情！我们运行了 4100 多次分布式实验（如果算上测试运行，则超过 1.6 万次），实验规模最高达到 512 块 GPU，用来扫描大量可能的分布式训练布局和模型规模。
+**真实训练效率基准测试：**最后，如何_真正_扩展你的 LLM 训练，取决于你的基础设施，例如芯片类型、互连等，因此我们无法给出一个统一适用的配方。不过，我们会给出一种对多种设置进行基准测试的方法，而这也正是我们在自己的集群上所做的事情！我们运行了 4100 多次分布式实验（如果算上测试运行，则超过 1.6 万次），实验规模最高达到 512 块 GPU，用来扫描大量可能的分布式训练布局和模型规模。
 
 如你所见，要覆盖的内容很多。在深入分布式训练的具体细节之前，让我们先从高层次快速看看本书将要讨论的挑战。
 
@@ -82,7 +82,7 @@ FF 激活：ReLU GELU SwiGLU
 
 本书将要讨论的所有技术，都会处理下面三个关键挑战中的一个或多个；在整本书中，我们也会不断遇到它们：
 
-  1. **显存占用**：这是一个硬性限制。如果一次训练 step 放不进显存，训练就无法继续。
+  1. **显存占用**：这是一个硬性限制。如果一次训练步放不进显存，训练就无法继续。
   2. **计算效率**：我们希望硬件把大部分时间都花在计算上，因此需要减少花在数据传输上，或等待其他 GPU 完成工作上的时间。
   3. **通信开销**：我们希望尽量减少通信开销，因为通信会让 GPU 闲置。为了做到这一点，我们会尽量充分利用节点内（快）和节点间（较慢）的带宽，并尽可能将通信与计算重叠。
 
@@ -114,17 +114,19 @@ FF 激活：ReLU GELU SwiGLU
 
 **batch size（bs）**是模型训练中的重要超参数之一，会同时影响模型收敛和吞吐量。
 
-在训练早期，较小的 batch size 可能很有用，因为它能让模型快速沿着训练损失景观移动，抵达一个较优的学习点。不过，在模型训练进一步推进之后，小 batch size 会让梯度持续带有噪声，模型可能无法收敛到最终性能最优的状态。另一个极端是，较大的 batch size 虽然能给出非常准确的梯度估计，但往往会降低每个训练 token 的利用效率，使收敛变慢，并可能浪费计算。关于这个主题，你可以在 OpenAI 关于大 batch 训练的论文中，或在 MiniMax-01 [technical report](https://filecdn.minimax.chat/_Arxiv_MiniMax_01_Report.pdf) 的第 4.2 节中找到一段不错的早期讨论。
+在训练早期，较小的 batch size 可能很有用，因为它能让模型快速沿着训练损失景观移动，抵达一个较优的学习点。不过，在模型训练进一步推进之后，小 batch size 会让梯度持续带有噪声，模型可能无法收敛到最终性能最优的状态。另一个极端是，较大的 batch size 虽然能给出非常准确的梯度估计，但往往会降低每个训练 token 的利用效率，使收敛变慢，并可能浪费计算。关于这个主题，你可以在 OpenAI 关于大 batch 训练的论文中，或在 MiniMax-01 [技术报告](https://filecdn.minimax.chat/_Arxiv_MiniMax_01_Report.pdf) 的第 4.2 节中找到一段不错的早期讨论。
 
 例如，在 DeepSeek-V3/R1 训练期间，“在前 469B token 的训练中，batch size 会从 3072 条输入序列逐步增加到 15360 条；在剩余训练中，则保持为 15360 条输入样本”。
 
-batch size 也会影响在给定文本数据集上完成训练所需的时间：较小的 batch size 需要更多 optimizer step，才能在相同数量的样本上完成训练。optimizer step 的代价很高（以计算时间衡量），因此与使用较大的 batch size 相比，总训练时间会增加。话虽如此，请注意，batch size 往往可以在最优 batch size 附近相当大的范围内调整，而不会对模型性能产生重大影响；也就是说，在最优 batch size 附近，最终模型性能对精确 batch size 数值的敏感性通常比较低。
+batch size 也会影响在给定文本数据集上完成训练所需的时间：较小的 batch size 需要更多优化器步骤，才能在相同数量的样本上完成训练。优化器步骤的代价很高（以计算时间衡量），因此与使用较大的 batch size 相比，总训练时间会增加。话虽如此，请注意，batch size 往往可以在最优 batch size 附近相当大的范围内调整，而不会对模型性能产生重大影响；也就是说，在最优 batch size 附近，最终模型性能对精确 batch size 数值的敏感性通常比较低。
 
-在 LLM 预训练社区中，batch size 通常以 token 数而不是样本数来报告（bst = Batch Size Tokens）。这会让训练数字总体上不依赖于训练期间使用的具体输入序列长度。
+在 LLM 预训练社区中，batch size 通常以 token 数而不是样本数来报告（bst = batch size tokens，即以 token 计的 batch size）。这会让训练数字总体上不依赖于训练期间使用的具体输入序列长度。
 
 在最简单的情形，也就是单机训练中，bs（以样本为单位）和 bst 可以根据模型输入序列长度（seq）按如下方式计算：
 
-bst=bs *seq
+$$
+bst = bs \cdot seq
+$$
 
 从这里开始，我们会用样本数来表示 batch size 的公式；但你始终可以通过乘以序列长度，得到它对应的 token 单位版本。
 
@@ -147,7 +149,7 @@ bst=bs *seq
 
 你可能会以为，对一个模型来说可以精确计算它的显存需求，但还有一些额外的显存占用会让精确计算变得困难：
 
-  * CUDA Kernels 通常需要 1-2 GB 的 GPU 显存。你可以通过运行 `import torch; torch.ones((1, 1)).to("cuda")`，然后用 `nvidia-smi` 查看 GPU 显存来快速验证。
+  * CUDA kernel 通常需要 1-2 GB 的 GPU 显存。你可以通过运行 `import torch; torch.ones((1, 1)).to("cuda")`，然后用 `nvidia-smi` 查看 GPU 显存来快速验证。
   * 还有一些剩余显存占用来自缓冲区、中间结果，以及由于碎片化而无法使用的部分显存
 
 我们会忽略最后这两类贡献，因为它们通常较小，并且属于常数因子。
@@ -158,15 +160,15 @@ bst=bs *seq
 
 #### 分析显存占用
 
-使用 PyTorch profiler，我们可以理解训练过程中显存是如何分配的。我们可以看到，显存利用率并不是静态的，而是在训练期间、以及一个训练步骤内部都会有很大变化：
+使用 PyTorch profiler，我们可以理解训练过程中显存是如何分配的。我们可以看到，显存利用率并不是静态的，而是在训练期间、以及一个训练步内部都会有很大变化：
 
-请参阅 A1：Distributed Training Profiling，其中演示了如何 profile 你的模型。
+请参阅 A1：分布式训练 profiling，其中演示了如何分析你的模型。
 
-很明显，第一个 step 和后续 step 看起来很不一样。不过我们先看看一个 step 的一般结构：首先，在前向传播时激活会快速增加；然后在反向传播期间梯度逐渐累积，并且随着反向传播推进，用于计算梯度的已保存激活会逐步被清除。最后，我们执行优化步骤，此时需要所有梯度，然后更新优化器状态，再开始下一次前向传播。
+很明显，第一个训练步和后续训练步看起来很不一样。不过我们先看看一个训练步的一般结构：首先，在前向传播时激活会快速增加；然后在反向传播期间梯度逐渐累积，并且随着反向传播推进，用于计算梯度的已保存激活会逐步被清除。最后，我们执行优化步骤，此时需要所有梯度，然后更新优化器状态，再开始下一次前向传播。
 
-为什么第一个 step 看起来不同：激活会快速增加，然后保持一段时间的平台期。在第一个 step 中，torch 缓存分配器会做大量准备工作，预先准备显存分配，以加速后续 step，使它们之后不再需要搜索空闲显存块（见 [Zach 的博客](https://zdevito.github.io/2022/08/04/cuda-caching-allocator.html)）。第一个 step 之后，我们还会看到优化器状态出现，这通常会抬高后续训练 step 的显存占用。
+为什么第一个训练步看起来不同：激活会快速增加，然后保持一段时间的平台期。在第一个训练步中，torch 缓存分配器会做大量准备工作，预先准备显存分配，以加速后续训练步，使它们之后不再需要搜索空闲显存块（见 [Zach 的博客](https://zdevito.github.io/2022/08/04/cuda-caching-allocator.html)）。第一个训练步之后，我们还会看到优化器状态出现，这通常会抬高后续训练步的显存占用。
 
-有没有注意过，有时训练在第一个 step 能成功，但在后续训练 step 中 OOM？这可以用第一个 step 后优化器状态的累积来解释。
+有没有注意过，有时训练在第一个训练步能成功，但在后续训练步中 OOM？这可以用第一个训练步后优化器状态的累积来解释。
 
 现在我们已经对显存有了第一印象，接下来看看扩展训练为何常常是在最大化计算效率，同时让这些不同内容（激活、参数、梯度、优化器状态）的显存需求保持在 GPU 显存限制以内。
 
@@ -176,14 +178,23 @@ bst=bs *seq
 
 对于一个简单的 Transformer LLM，参数数量由[下面的公式](https://michaelwornow.net/2024/01/18/counting-params-in-transformer)给出：
 
-N = h * v + L * (12 * h^2 + 13 * h) + 2*h  我们排除了位置嵌入的数量，因为这里没有使用固定位置嵌入。
+$$
+N = h \cdot v + L \cdot (12 \cdot h^2 + 13 \cdot h) + 2 \cdot h
+$$
+
+我们排除了位置嵌入的数量，因为这里没有使用固定位置嵌入。
 
 在这个方程中，h 是隐藏维度，v 是词表大小，L 是模型层数。注意，从方程可以看出，在隐藏维度较大时占主导的是 h^2 项，因为随着参数规模扩大，只有这一项是二次增长的。
 
 参数和梯度的显存需求就是参数数量乘以每个参数的字节数。在传统的全精度（FP32）训练中，参数和梯度都需要 4 个字节；而优化器如果使用 Adam，则需要存储动量和方差，这会为每个参数再增加两个 4 字节。总结如下：
 
-\begin{aligned} & m_{params} = 4 * N \\\ & m_{grad} = 4 * N \\\ & m_{opt} =
-(4+4) * N \end{aligned}
+$$
+\begin{aligned}
+m_{params} &= 4 \cdot N \\
+m_{grad} &= 4 \cdot N \\
+m_{opt} &= (4 + 4) \cdot N
+\end{aligned}
+$$
 
 现在看看如果使用更低精度会发生什么变化。出于稳定性原因（见下面的混合精度训练一节），我们通常不会使用完全的低精度训练，而会使用一种高精度和低精度混合的方式，称为“混合精度”。如今混合精度训练的默认做法通常是大部分计算使用 BF16，也就是参数和梯度各需要 2 个字节，同时额外保留一份 FP32 的模型权重和梯度副本，因此每个参数总共需要 12 个字节。除参数和梯度外，我们还需要存储优化器状态：对于 Adam 优化器，这需要动量和方差，通常为了数值稳定性以 FP32 存储，每项使用 4 个字节。
 
@@ -191,16 +202,22 @@ N = h * v + L * (12 * h^2 + 13 * h) + 2*h  我们排除了位置嵌入的数量�
 
 总结如下：
 
-\begin{aligned} & m_{params} = 2 * N \\\ & m_{grad} = 2 * N \\\ &
-m_{params\\_fp32} = 4 * N \\\ & m_{opt} = (4+4) * N \end{aligned}
+$$
+\begin{aligned}
+m_{params} &= 2 \cdot N \\
+m_{grad} &= 2 \cdot N \\
+m_{params\_fp32} &= 4 \cdot N \\
+m_{opt} &= (4 + 4) \cdot N
+\end{aligned}
+$$
 
 📝 注
 
-有些库会以 fp32 存储梯度，这会额外需要 m_{params\\_fp32} = 4 * N 的显存。例如 nanotron 就是这样做的，因为 `bf16` 对较小数值是有损的，而我们总是优先考虑稳定性。更多信息见[这个 DeepSpeed issue](https://github.com/microsoft/DeepSpeed/issues/1773)。
+有些库会以 fp32 存储梯度，这会额外需要 $m_{params\_fp32} = 4 \cdot N$ 的显存。例如 nanotron 就是这样做的，因为 `bf16` 对较小数值是有损的，而我们总是优先考虑稳定性。更多信息见[这个 DeepSpeed issue](https://github.com/microsoft/DeepSpeed/issues/1773)。
 
 📝 注
 
-参数的 FP32 副本（m_{params\\_fp32}）在文献和代码库中有时被称为“master weights”。
+参数的 FP32 副本（$m_{params\_fp32}$）在文献和代码库中有时被称为“master weights”（主权重）。
 
 有意思的是，混合精度本身并不会节省总体显存，因为它只是把显存在三个组成部分之间重新分配；如果我们以 FP32 累积梯度，实际上相比全精度训练还会多出 4 个字节。它仍然有优势，因为用半精度计算前向/反向传播可以让我们：(1) 使用 GPU 上优化过的低精度运算，这些运算更快；(2) 降低前向传播期间的激活显存需求，而这正是显存占用中的很大一部分，就像我们在上面和下面的图中看到的那样。
 
@@ -223,8 +240,9 @@ m_{params\\_fp32} = 4 * N \\\ & m_{opt} = (4+4) * N \end{aligned}
 
 激活显存的计算比权重、梯度和优化器状态更复杂一些，部分原因是它依赖模型输入。如果你不确定为什么反向传播需要存储激活，[这个参考资料](https://www.determined.ai/blog/act-mem-2) 是一个很好的快速复习材料。仔细检查反向传播如何计算之后，我们可以估算混合精度下激活所需的总显存，并得到下面的方程：
 
-m_{act} = L \cdot seq \cdot bs \cdot h \cdot (34 + \frac{5 \cdot n_{heads} \cdot
-seq}{h})
+$$
+m_{act} = L \cdot seq \cdot bs \cdot h \cdot \left(34 + \frac{5 \cdot n_{heads} \cdot seq}{h}\right)
+$$
 
 这里 L 是层数，seq 是序列长度，bs 是以样本数计的 batch size，h 是模型隐藏维度，n_{heads} 是注意力头数。
 
@@ -259,11 +277,11 @@ seq}{h})
 
 📝 注
 
-当你衡量训练设置在使用 GPU/TPU/加速器方面有多高效时，通常会希望把重计算纳入考虑，用来计算总 FLOPS（Floating point operations per second），并将它与 GPU/TPU/加速器的理论最大 FLOPS 比较。在计算一个训练 step 的 FLOPS 时纳入重计算，会得到一个叫做“hardware FLOPS”的值，它是在加速器上实际执行的操作数。把这个数除以训练 step 的持续时间和加速器的最大 FLOPS，就得到 **_Hardware FLOPS Utilization (HFU)._**
+当你衡量训练设置在使用 GPU/TPU/加速器方面有多高效时，通常会希望把重计算纳入考虑，用来计算总 FLOPS（每秒浮点运算次数），并将它与 GPU/TPU/加速器的理论最大 FLOPS 比较。在计算一个训练步的 FLOPS 时纳入重计算，会得到一个叫做“hardware FLOPS”的值，它是在加速器上实际执行的操作数。把这个数除以训练步的持续时间和加速器的最大 FLOPS，就得到 **_Hardware FLOPS Utilization (HFU)_**。
 
 不过，归根结底真正重要的是在给定数据集上训练一个模型所需的端到端时间。因此，当比较不同 GPU/TPU/加速器时，如果其中一种加速器例如拥有足够显存，可以跳过重计算，从而每秒执行的操作数更少（HFU 更低），但训练更快，那么它应该被奖励，而不是被惩罚。因此，另一种做法是计算所谓的 **_Model FLOPS Utilization (MFU)_**；与 HFU 相比，它只考虑模型前向+反向传播所需的操作，不把重计算计入测量的 FLOPs。因此，这个值比训练实现本身更特定于模型。
 
-如今大多数训练框架都使用 FlashAttention（我们会在后面介绍），它在优化策略中原生集成了激活重计算：在反向传播中重新计算注意力分数和矩阵，而不是存储它们。因此，大多数使用 Flash Attention 的人其实已经在使用选择性重计算。
+如今大多数训练框架都使用 FlashAttention（我们会在后面介绍），它在优化策略中原生集成了激活重计算：在反向传播中重新计算注意力分数和矩阵，而不是存储它们。因此，大多数使用 FlashAttention 的人其实已经在使用选择性重计算。
 
 **如你现在所理解的，激活重计算会因为重计算而略微增加 FLOPs 数量，同时显著降低显存访问开销。**
 
@@ -271,25 +289,27 @@ seq}{h})
 
 现在我们已经学习了重计算，就可以像上面图中看到的那样驯服激活显存占用！
 
-然而，激活仍然对 batch size 呈线性依赖，而我们上面条形图中的所有 profile 都使用 `bs=1`，所以当我们转向更大的 batch size 时，它可能又会成为问题。不要灰心，因为我们工具箱里还有第二个工具：**_梯度累积_** 前来救援！
+然而，激活仍然对 batch size 呈线性依赖，而我们上面条形图中的所有剖析结果都使用 `bs=1`，所以当我们转向更大的 batch size 时，它可能又会成为问题。不要灰心，因为我们工具箱里还有第二个工具：**_梯度累积_** 前来救援！
 
 ### 梯度累积
 
-梯度累积是一种非常直接的避免显存爆炸的方法，它将我们的 batch 拆分成微批。我们会在每个微批上依次执行前向和反向传播、计算梯度，并且顾名思义，在执行 optimizer step 之前把所有微批的梯度加总。在实践中，优化步骤不是基于梯度之和，而是基于梯度平均值执行，这样结果就与梯度累积步数无关。
+梯度累积是一种非常直接的避免显存爆炸的方法，它将我们的 batch 拆分成微批。我们会在每个微批上依次执行前向和反向传播、计算梯度，并且顾名思义，在执行优化器步骤之前把所有微批的梯度加总。在实践中，优化步骤不是基于梯度之和，而是基于梯度平均值执行，这样结果就与梯度累积步数无关。
 
-我们把每次前向传播的 batch size 称为 `micro batch size`（微批大小，mbs）。我们把每次 optimizer step 之间的总 batch size 称为 `global batch size`（全局批大小，gbs）。如果每 8 次前向/反向传播执行一次 optimizer step，那么 `global batch size` 就是 `micro batch size` 的 8 倍。
+我们把每次前向传播的 batch size 称为 `micro batch size`（微批大小，mbs）。我们把每次优化器步骤之间的总 batch size 称为 `global batch size`（全局批大小，gbs）。如果每 8 次前向/反向传播执行一次优化器步骤，那么 `global batch size` 就是 `micro batch size` 的 8 倍。
 
 因此，我们现在称为 `global batch size` 的东西，对应于前面为了简单起见一直称为 `batch size` 的东西（现在我们把术语说得更精确，以避免歧义）。
 
 使用梯度累积时，全局批大小可以简单计算如下：
 
-bs = gbs = mbs \times grad\\_acc
+$$
+bs = gbs = mbs \times grad\_acc
+$$
 
 梯度累积让我们可以有效地把 batch size 增加到无穷大（甚至更远！），同时显存占用保持不变。梯度累积也兼容激活重计算，可以进一步降低显存。
 
 ![image.png](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/gradaccumulation_diag.png)
 
-使用梯度累积意味着我们需要保留用于累积梯度的缓冲区，这些缓冲区会在整个训练 step 中持续存在。而没有梯度累积时，在反向传播中计算梯度的同时会释放激活显存，因此峰值显存更低。
+使用梯度累积意味着我们需要保留用于累积梯度的缓冲区，这些缓冲区会在整个训练步中持续存在。而没有梯度累积时，在反向传播中计算梯度的同时会释放激活显存，因此峰值显存更低。
 
 梯度累积通过只计算部分微批，让我们能够降低随 batch size 线性增长的激活显存。
 
@@ -311,13 +331,13 @@ with_stack=True ) as prof: for step in range(steps): train_step() prof.step()
 
 这会生成一条 trace，我们可以在 TensorBoard 或 Chrome 的 trace viewer 中将其可视化。trace 会显示：
 
-  * CPU 线程异步向 GPU 启动 kernels
+  * CPU 线程异步向 GPU 启动 kernel
   * 多个 CUDA streams 并行处理计算和通信
   * kernel 执行时间和显存分配
 
 ![profile_trace_annotated.png](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/profile_trace_annotated.png)
 
-示例 trace 展示了 CPU 线程异步向 GPU 启动 kernels，计算 kernels 和通信在不同 CUDA streams 上并行发生
+示例 trace 展示了 CPU 线程异步向 GPU 启动 kernel，计算 kernel 和通信在不同 CUDA stream 上并行发生
 
 trace 有助于识别如下瓶颈：
 
@@ -336,13 +356,13 @@ trace 有助于识别如下瓶颈：
 
 为了给你的阅读体验增加一点播客氛围，你可以一边阅读，一边收听 NotebookLM 主持人讨论本书后续小节。
 
-数据并行（DP）的思想是把模型复制到多张 GPU 上（我们把这些副本称为“model instances”），并在每张 GPU 上对不同的数据微批并行执行前向和反向传播，因此得名 Data Parallelism。你可能已经在简单训练示例中见过数据并行，但你很快会看到，我们会在本节深入得多地讨论它，所以即使你已经了解总体方法，也请继续看下去。
+数据并行（DP）的思想是把模型复制到多张 GPU 上（我们把这些副本称为“模型实例”），并在每张 GPU 上对不同的数据微批并行执行前向和反向传播，因此得名数据并行。你可能已经在简单训练示例中见过数据并行，但你很快会看到，我们会在本节深入得多地讨论它，所以即使你已经了解总体方法，也请继续看下去。
 
 ![image.png](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/dp_diagram.png)
 
 如果你不熟悉 broadcast、gather 或 all-reduce 这类分布式通信模式，我们在 A0：Parallel Programming Crash Course 中准备了一个简短速成课。
 
-每张 GPU 使用不同微批，意味着每张 GPU 上会有不同的梯度。因此，为了让不同 GPU 上的模型实例保持同步，来自这些模型实例的梯度会使用一种称为 “all-reduce” 的操作求平均；这个操作发生在反向传播期间、optimizer step 之前。
+每张 GPU 使用不同微批，意味着每张 GPU 上会有不同的梯度。因此，为了让不同 GPU 上的模型实例保持同步，来自这些模型实例的梯度会使用一种称为 “all-reduce” 的操作求平均；这个操作发生在反向传播期间、优化器步骤之前。
 
 这涉及我们的第一个“分布式通信”原语：_**all-reduce_**，它处理 GPU 实例和节点之间的同步与通信。
 
@@ -362,7 +382,7 @@ trace 有助于识别如下瓶颈：
 
 ![image.png](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/dp_overlap2.svg)
 
-在 PyTorch 中，可以通过给每个参数附加一个 _all-reduce hook function_ 来实现这一点。一旦某个参数的梯度准备好，就触发一次 all-reduce 操作，而其他参数的梯度仍在计算中。这种方法将大多数 all-reduce 操作与梯度计算重叠，从而提升效率。下面是一个用于附加 hook 的简单函数：
+在 PyTorch 中，可以通过给每个参数附加一个 _all-reduce hook function_（all-reduce hook 函数）来实现这一点。一旦某个参数的梯度准备好，就触发一次 all-reduce 操作，而其他参数的梯度仍在计算中。这种方法将大多数 all-reduce 操作与梯度计算重叠，从而提升效率。下面是一个用于附加 hook 的简单函数：
 
 def register_backward_hook(self, hook): """ Registers a backward hook for all
 parameters of the model that require gradients. """ for p in
@@ -405,15 +425,17 @@ GPU 操作通常在大张量上执行时更高效，而不是在许多小张量�
 
 我们可以把新加入的数据并行和梯度累积参数纳入 batch size 方程：
 
-bs = gbs = mbs \times grad\\_acc \times dp
+$$
+bs = gbs = mbs \times grad\_acc \times dp
+$$
 
-这里 grad\\_acc 是梯度累积步数，dp 是用于数据并行的并行实例数量。
+这里 `grad_acc` 是梯度累积步数，`dp` 是用于数据并行的并行实例数量。
 
 给定一个目标全局批大小，我们就可以用梯度累积步数换取数据并行进程，从而加速训练。
 
 在实践中，人们倾向于尽可能最大化数据并行节点（DP）的数量，而不是梯度累积，因为数据并行天然是并行的，不像梯度累积具有顺序性质。然后，当只扩展数据并行还不足以达到目标全局批大小、但又没有更多 GPU 时，再在数据并行之上加入梯度累积来达到目标。
 
-进一步阅读 Data Parallelism 的一个好资源是
+进一步阅读数据并行的一个好资源是
 <https://siboehm.com/articles/22/data-parallel-training>。
 
 能够把训练分布到不同样本上，为我们提供了第一个并行化维度，因此这是 1D 并行（我们会逐步介绍另外 4 个维度）。
@@ -427,11 +449,11 @@ bs = gbs = mbs \times grad\\_acc \times dp
   3. 现在我们知道了 batch size（gbs）。可以通过不断增加本地 batch size，直到显存不足，来找到单张 GPU 上的最大本地 batch size（mbs）。
   4. 最后，我们确定目标 DP 可用的 GPU 数量。GBS 与 DP 的比值给出了达到所需 GBS 还需要的梯度累积步数。
 
-例如，DeepSeek 和 Llama 模型在主预训练阶段使用 4k tokens 序列长度进行训练。  
+例如，DeepSeek 和 Llama 模型在主预训练阶段使用 4k token 的序列长度进行训练。  
   
 2-8k 适合预训练的原因是，网页上更长的文档非常罕见。详细分析见 [Harm 的博文](https://www.harmdevries.com/post/context-length/)。
 
-如果梯度累积比例低于 1，也就是我们有太多 GPU，俗称 GPU-rich 🤑（！），那么我们可以选择不使用全部 GPU，探索更大的全局批大小，或者测试更低的 MBS 是否会加速训练。在后一种情况下，我们最终会优先考虑吞吐量而不是单个 GPU 的计算效率，也就是使用比可行最大值更小的 MBS 来加速训练。
+如果梯度累积比例低于 1，也就是我们有太多 GPU，俗称 GPU-rich（GPU 充裕）🤑（！），那么我们可以选择不使用全部 GPU，探索更大的全局批大小，或者测试更低的 MBS 是否会加速训练。在后一种情况下，我们最终会优先考虑吞吐量而不是单个 GPU 的计算效率，也就是使用比可行最大值更小的 MBS 来加速训练。
 
 是时候看一个具体例子了：假设我们想训练一个近期模型，GBS 为 4M tokens，序列长度为 4k。那么我们的 batch size 将是 1024 个样本（我们选择最接近的 2 的幂）。假设我们观察到单张 GPU 的显存只能容纳 MBS=2，并且我们有 128 张 GPU 可用于训练。这意味着通过 4 个梯度累积步，我们将达到每个训练 step 1024 个样本或 4M tokens 的目标。那么如果我们突然有 512 张 GPU 可用呢？我们可以保持 MBS=2，并将梯度累积步数设为 1，从而实现相同的 GBS 和相同的训练，同时训练更快！
 
@@ -441,7 +463,7 @@ bs = gbs = mbs \times grad\\_acc \times dp
 
 虽然数据并行可以很好地将 all-reduce 梯度同步与反向计算重叠，从而节省时间，但在大规模下这种收益会开始失效。为什么？因为随着我们加入越来越多 GPU（数百甚至数千张），它们之间的协调开销会显著增长，网络需求也会变得过大，以至于抵消收益。结果是，每向系统添加一张 GPU，我们的设置就会变得越来越低效。
 
-让我们通过一些 benchmark 看看实际情况：
+让我们通过一些基准测试看看实际情况：
 
 我们看到，在超过某个限制后，吞吐量会开始显著下降，而每张 GPU 的显存占用保持不变，不受增加更多 DP ranks 的影响。
 
@@ -473,7 +495,7 @@ bs = gbs = mbs \times grad\\_acc \times dp
 
 当我们说分区时，意思是沿 DP 轴进行分区，因为 ZeRO 是数据并行的一部分。稍后我们会看到，也可以沿其他轴分区。
 
-你可能会注意到，可分片的东西里没有激活。由于模型的每个 DP 副本接收不同的微批，每个 DP rank 上的激活也不同，所以它们不是重复的，因此不能被分片！
+你可能会注意到，可分片的东西里没有激活。由于模型的每个 DP 副本接收不同的微批，每个 DP rank 上的激活也不同，所以它们不是冗余副本，因此不能被分片！
 
 我们来更仔细地看看每个 ZeRO 阶段的分区能帮我们节省多少显存！
 
@@ -500,48 +522,48 @@ ZeRO 的思想是将这些对象在 DP ranks 之间分片，每个节点只存�
 
 在 vanilla DP 中，所有 ranks 在反向传播后收集相同的梯度，并同时执行相同的 optimizer step。这看起来有大量重复工作。我们能否避免它，同时降低显存占用？
 
-在 ZeRO-1 中，优化器状态被分区成 N_d 个相等部分，其中 N_d 是 DP degree。这意味着分布在每个 DP rank 上的每个模型副本只跟踪优化器状态中的 \frac{1}{N_d}。在优化步骤期间，只有 \frac{1}{N_d} 的 float32 权重会被更新。
+在 ZeRO-1 中，优化器状态被分区成 $N_d$ 个相等部分，其中 $N_d$ 是 DP 度。这意味着分布在每个 DP rank 上的每个模型副本只跟踪优化器状态中的 $\frac{1}{N_d}$。在优化步骤期间，只有 $\frac{1}{N_d}$ 的 FP32 权重会被更新。
 
 然而，在前向传播期间，每个副本都需要所有参数，因此我们需要在 optimizer step 后添加一次额外的 **_all-gather_**（这是我们遇到的第二类 collective communication primitive！），这样每个模型副本都拥有完整的更新后权重集合。
 
-这解释了上图中的显存公式 2\Psi + 2\Psi + \frac{k\Psi}{N_d}！下面总结单个训练 step 的操作序列：
+这解释了上图中的显存公式 $2\Psi + 2\Psi + \frac{k\Psi}{N_d}$！下面总结单个训练步的操作序列：
 
   * 每个副本使用相同且完整的一组 bf16 参数进行前向传播，但副本之间的微批不同
   * 每个副本都会在反向传播中产生完整的梯度张量集合；不同副本的张量集合相同，但由于微批不同，梯度数值不同
   * 对梯度执行一次 reduce-scatter（我们会在下面的图中解释 reduce-scatter 原语）
-  * 每个副本在其本地优化器状态上执行 optimizer step（只有 \frac{1}{N_d} 的优化器状态），得到更新后的 \frac{1}{N_d} fp32 参数，然后可以将其转换成完整 bf16 参数集合中的 \frac{1}{N_d}。
+  * 每个副本在其本地优化器状态上执行优化器步骤（只有 $\frac{1}{N_d}$ 的优化器状态），得到更新后的 $\frac{1}{N_d}$ FP32 参数，然后可以将其转换成完整 BF16 参数集合中的 $\frac{1}{N_d}$。
   * 在 bf16 参数之间执行一次 all-gather，把缺失切片发送回每个副本。这是 ZeRO 中的新操作，在 vanilla DP 中不会使用。
 
-注：reduce-scatter 比 all reduce 快 2 倍！_耶，第三个通信原语！_
+注：reduce-scatter 比 all-reduce 快 2 倍！_耶，第三个通信原语！_
 
 你可能会想，这个 "reduce-scatter" 操作到底是什么，以及整个过程看起来怎样。让我们借助下面的图把它画得更直观一些。我们会走过一次前向/反向传播循环的所有步骤：
 
 ![dp_zero1.gif](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/dp_zero1.gif)
 
-在实际通信方面，与 vanilla DP 相比，ZeRO-1 会把我们的 "all-reduce" 梯度通信改为 "reduce-scatter" 操作，并在 optimizer step 后对所有参数增加一次 all-gather 操作。它看起来如下：
+在实际通信方面，与朴素 DP 相比，ZeRO-1 会把我们的 "all-reduce" 梯度通信改为 "reduce-scatter" 操作，并在优化器步骤后对所有参数增加一次 all-gather 操作。它看起来如下：
 
 ![dp_zero1_overlap.svg](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/dp_zero1_overlap.svg)
 
 如果你一直跟到这里，会记得在 vanilla DP 中，我们可以将 all-reduce 梯度通信与反向传播计算重叠。在 ZeRO-1 中，我们也可以研究如何高效重叠新增的 bf16 参数 all-gather。主要有两种策略：
 
-  * 在 optimizer step 期间：可以在优化器更新部分参数后立即发起 all-gather。这允许通信有可能与其他参数更新重叠。
+  * 在优化器步骤期间：可以在优化器更新部分参数后立即发起 all-gather。这允许通信有可能与其他参数更新重叠。
   * 在前向传播期间：可以将每一层参数的 all-gather 与前向传播重叠。
 
 📝 注
 
 不幸的是，这些技术并不容易实现，需要复杂地使用 hooks/bucketing。在实践中，我们可以直接使用 PyTorch 原生的 ZeRO-3/FSDP 实现，并将 FSDPUnit 设置为整个模型，更多细节稍后介绍。
 
-在 ZeRO-1 中，优化器状态已经被分区，这意味着每个副本只更新 \frac{1}{N_d} 的优化器状态。敏锐的读者一定已经注意到，实际上没有必要一开始就在所有 DP ranks 上拥有全部梯度，因为优化步骤只需要其中一个子集。认识一下 ZeRO-2！
+在 ZeRO-1 中，优化器状态已经被分区，这意味着每个副本只更新 $\frac{1}{N_d}$ 的优化器状态。敏锐的读者一定已经注意到，实际上没有必要一开始就在所有 DP rank 上拥有全部梯度，因为优化步骤只需要其中一个子集。认识一下 ZeRO-2！
 
 #### ZeRO-2：加入**梯度分区**
 
-既然每个副本只需要拥有与优化器状态分片对应的梯度分片，那么像分片优化器状态一样分片梯度也很合理。在反向传播期间，我们不再对梯度执行 all-reduce，而是只执行一次 **_reduce-scatter_** 操作！这样每个 rank 只在显存中保留所需的 \frac{1}{N_d} 梯度，相比 ZeRO-1 能节省更多显存。
+既然每个副本只需要拥有与优化器状态分片对应的梯度分片，那么像分片优化器状态一样分片梯度也很合理。在反向传播期间，我们不再对梯度执行 all-reduce，而是只执行一次 **_reduce-scatter_** 操作！这样每个 rank 只在显存中保留所需的 $\frac{1}{N_d}$ 梯度，相比 ZeRO-1 能节省更多显存。
 
-在 FP32 梯度累积的情况下，我们只需要保留 \frac{1}{N_d} 的 fp32_grads，在其中累积来自 reduce-scatter 的 bf16 grads。并且在 optimizer step 中使用这 \frac{1}{N_d} 的 fp32_grads。
+在 FP32 梯度累积的情况下，我们只需要保留 $\frac{1}{N_d}$ 的 `fp32_grads`，在其中累积来自 reduce-scatter 的 `bf16_grads`。并且在优化器步骤中使用这 $\frac{1}{N_d}$ 的 `fp32_grads`。
 
 ![dp_zero2.gif](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/dp_zero2.gif)
 
-现在很容易看出，分片梯度会得到 2\Psi + \frac{2\Psi+k\Psi}{N_d}，随着 N_d 增大，相比基线最多可将显存占用降低到 1/8（即 8x reduction）。在通信方面，应用的流程与 ZeRO-1 相同，唯一区别是我们一边通信一边释放。总体来看，ZeRO-2 因此在通信方面也等价于 vanilla DP 训练。
+现在很容易看出，分片梯度会得到 $2\Psi + \frac{2\Psi+k\Psi}{N_d}$，随着 $N_d$ 增大，相比基线最多可将显存占用降低到 1/8（即 8 倍降低）。在通信方面，应用的流程与 ZeRO-1 相同，唯一区别是我们一边通信一边释放。总体来看，ZeRO-2 因此在通信方面也等价于朴素 DP 训练。
 
 在通信方面，ZeRO-2 与 ZeRO-1 类似，它们都需要对梯度做 reduce-scatter，并对所有参数做 all-gather。
 
@@ -557,7 +579,7 @@ ZeRO 的思想是将这些对象在 DP ranks 之间分片，每个节点只存�
 
 📝 注
 
-在 PyTorch 原生实现中，这个阶段也叫 FSDP（Fully Sharded Data Parallelism）。这篇博文中我们只称它为 ZeRO-3，但你在任何看到它的地方都可以把它理解为 FSDP。
+在 PyTorch 原生实现中，这个阶段也叫 FSDP（Fully Sharded Data Parallelism，完全分片数据并行）。这篇博文中我们只称它为 ZeRO-3，但你在任何看到它的地方都可以把它理解为 FSDP。
 
 那么，如果模型的所有部分都分布在各处，实践中该如何做前向或反向传播呢？很简单，我们在需要时按需 gather 它们。在前向传播中，它看起来如下：
 
@@ -567,15 +589,15 @@ ZeRO 的思想是将这些对象在 DP ranks 之间分片，每个节点只存�
 
 ![dp_zero3_bwd.svg](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/dp_zero3_bwd.svg)
 
-另一个问题是，我们需要在整个前向和反向 step 中连续执行这些 all-gather。与 ZeRO-2 相比，这相当于在**一个训练 step** 中额外执行 2\cdot \text{num\\_layers} -1 次 all-gather，每次都会带来一点 **base latency** 开销，如下图所示：
+另一个问题是，我们需要在整个前向和反向训练步中连续执行这些 all-gather。与 ZeRO-2 相比，这相当于在**一个训练步**中额外执行 $2\cdot \text{num\_layers} -1$ 次 all-gather，每次都会带来一点**基础延迟**开销，如下图所示：
 
 ![dp_zero3_overlap.svg](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/dp_zero3_overlap.svg)
 
-前向传播期间，我们在需要参数时对参数执行 all-gather，因此有 \Psi 的通信税。由于我们在前向传播中使用完参数后会立即丢弃它们，所以反向传播期间还需要再做一次 all-gather，从而又产生 \Psi 的通信税。最后，我们还需要像 ZeRO-2 一样对梯度执行相同的 **_reduce-scatter_**，这也花费 \Psi 的通信量，于是总通信成本达到 3\Psi，而 ZeRO-2 是 2\Psi。
+前向传播期间，我们在需要参数时对参数执行 all-gather，因此有 $\Psi$ 的通信税。由于我们在前向传播中使用完参数后会立即丢弃它们，所以反向传播期间还需要再做一次 all-gather，从而又产生 $\Psi$ 的通信税。最后，我们还需要像 ZeRO-2 一样对梯度执行相同的 **_reduce-scatter_**，这也花费 $\Psi$ 的通信量，于是总通信成本达到 $3\Psi$，而 ZeRO-2 是 $2\Psi$。
 
-这听起来可能像是很大的通信开销，但实际上还好，因为我们可以把下一层参数的通信与当前层的前向传播重叠，这称为 **prefetching**。通过 prefetching，我们会在前向传播中执行当前 _Layer n_ 的 forward 时，"all-gather" *Layer n+1* 的权重；类似地，在执行 _Layer n_ 的 backward 时，"all-gather" _Layer n-1_ 的权重。当然，只有在 DP 扩展不过多时，这种重叠才成立。（经验法则是 DP 不应超过 512）
+这听起来可能像是很大的通信开销，但实际上还好，因为我们可以把下一层参数的通信与当前层的前向传播重叠，这称为 **prefetching**（预取）。通过预取，我们会在前向传播中执行当前 _Layer n_ 的 forward 时，"all-gather" *Layer n+1* 的权重；类似地，在执行 _Layer n_ 的 backward 时，"all-gather" _Layer n-1_ 的权重。当然，只有在 DP 扩展不过多时，这种重叠才成立。（经验法则是 DP 不应超过 512）
 
-从显存角度看，我们的方程现在达到了最终形式 \frac{2\Psi +2\Psi+k\Psi}{N_d}，这意味着如果能增加 DP rank，至少对于模型相关参数而言，我们可以无限降低显存占用。注意，它对中间激活没有帮助；对此我们可以像前几章看到的那样使用激活重计算和梯度累积。
+从显存角度看，我们的方程现在达到了最终形式 $\frac{2\Psi +2\Psi+k\Psi}{N_d}$，这意味着如果能增加 DP rank，至少对于模型相关参数而言，我们可以无限降低显存占用。注意，它对中间激活没有帮助；对此我们可以像前几章看到的那样使用激活重计算和梯度累积。
 
 **让我们总结一下目前关于 DP 和 ZeRO 的旅程：我们已经看到，可以通过 DP 显著增加训练吞吐量，也就是简单地通过添加更多模型副本来扩展训练。借助 ZeRO，我们甚至可以训练通常无法放进单张 GPU 的模型，方法是在 DP 之间分片参数、梯度和优化器状态，同时付出较小的通信成本。**
 
@@ -598,15 +620,19 @@ NotebookLM 主持人讨论本书下面这些章节的内容。
 欢迎来到张量并行 (TP)：这是一种会对权重、梯度、优化器状态以及激活都做分片的方法，而且不需要在计算之前把它们全部 gather 起来。
 听起来像是在做梦！我们先来看张量并行如何用于简单的矩阵乘法。
 
-张量并行利用了矩阵乘法 A \times B 的数学性质。为了理解它的工作方式，我们先看两个使这种并行化可行的基本等式：
+张量并行利用了矩阵乘法 $A \times B$ 的数学性质。为了理解它的工作方式，我们先看两个使这种并行化可行的基本等式：
 
-\begin{aligned} &\text{1.} \quad A\cdot B = A \cdot \begin{bmatrix} B_1 & B_2 &
-\cdots \end{bmatrix} = \begin{bmatrix} AB_1 & AB_2 & \cdots \end{bmatrix} \\\
-&\text{2.} \quad A\cdot B =\begin{bmatrix} A_1 & A_2 & \cdots \end{bmatrix}
-\begin{bmatrix} B_1 \\\ B_2 \\\ \vdots \end{bmatrix} = \sum_{i=1}^n A_i B_i
+$$
+\begin{aligned}
+\text{1.}\quad A \cdot B &= A \cdot \begin{bmatrix} B_1 & B_2 & \cdots \end{bmatrix}
+= \begin{bmatrix} AB_1 & AB_2 & \cdots \end{bmatrix} \\
+\text{2.}\quad A \cdot B &= \begin{bmatrix} A_1 & A_2 & \cdots \end{bmatrix}
+\begin{bmatrix} B_1 \\ B_2 \\ \vdots \end{bmatrix}
+= \sum_{i=1}^n A_i B_i
 \end{aligned}
+$$
 
-这意味着我们可以通过两种方式计算矩阵乘积：1) 分别乘以 B 的每一列，或者 2) 分别乘以每一行并合并结果。在神经网络里，矩阵乘法更常表示为下面这种形式：X \times W，其中：
+这意味着我们可以通过两种方式计算矩阵乘积：1) 分别乘以 $B$ 的每一列，或者 2) 分别乘以每一行并合并结果。在神经网络里，矩阵乘法更常表示为下面这种形式：$X \times W$，其中：
 
   * X 表示输入或激活值
   * W 表示 `nn.Linear` 的权重
@@ -681,7 +707,7 @@ NotebookLM 主持人讨论本书下面这些章节的内容。
 
 📝 注
 
-关于张量并行训练中的层归一化，有一点很有意思：由于 all-gather 之后每个 TP rank 看到的是相同的激活，layer norm 权重在反向传播后其实不需要 all-reduce 来同步梯度。它们会在各个 rank 之间自然保持同步。不过，对于 dropout 操作，我们必须确保在 TP rank 之间同步随机种子，以维持确定性行为。
+关于张量并行训练中的层归一化，有一点很有意思：由于 all-gather 之后每个 TP rank 看到的是相同的激活，LayerNorm 权重在反向传播后其实不需要 all-reduce 来同步梯度。它们会在各个 rank 之间自然保持同步。不过，对于 dropout 操作，我们必须确保在 TP rank 之间同步随机种子，以维持确定性行为。
 
 接下来我们探索张量并行的一个小而自然的扩展，叫做 **序列并行**，它做的正是这件事。
 
@@ -691,14 +717,15 @@ NotebookLM 主持人讨论本书下面这些章节的内容。
 
 📝 注
 
-序列并行这个术语有点被过度使用：本节中的序列并行与张量并行紧密耦合，并应用于 dropout 和 layer norm 操作。不过，当我们转向更长序列时，attention 计算会成为瓶颈，这就需要 Ring-Attention 等技术；这些技术有时也被称为 _Sequence Parallelism_，但我们会把它们称为 _Context Parallelism_，以区分这两种方法。所以每次看到序列并行，都请记住它是与张量并行一起使用的（不同于上下文并行，后者可以独立使用）。
+序列并行这个术语有点被过度使用：本节中的序列并行与张量并行紧密耦合，并应用于 dropout 和 LayerNorm 操作。不过，当我们转向更长序列时，attention 计算会成为瓶颈，这就需要 Ring-Attention 等技术；这些技术有时也被称为 _Sequence Parallelism_，但我们会把它们称为 _Context Parallelism_，以区分这两种方法。所以每次看到序列并行，都请记住它是与张量并行一起使用的（不同于上下文并行，后者可以独立使用）。
 
 这是必要的，因为这些操作需要访问完整的 hidden dimension 才能正确计算。例如，LayerNorm 需要完整的 hidden dimension 来计算均值和方差：
 
-\text{LayerNorm}(x) = \gamma \cdot \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} +
-\beta
+$$
+\text{LayerNorm}(x) = \gamma \cdot \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} + \beta
+$$
 
-其中 \mu = \text{mean}(x) 和 \sigma^2 = \text{var}(x) 是沿 hidden dimension h 计算的。
+其中 $\mu = \text{mean}(x)$ 和 $\sigma^2 = \text{var}(x)$ 是沿 hidden dimension $h$ 计算的。
 
 所以，即使这些操作的计算量很小，它们仍然需要显著的激活显存，因为它们需要完整的 hidden dimension。SP 允许我们改为沿序列维度切分，从而把这部分**显存**负担分片到多张 GPU 上。
 
@@ -706,7 +733,7 @@ NotebookLM 主持人讨论本书下面这些章节的内容。
 
 ![TP/SP diagram](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/tp_sp_diagram.png)
 
-这张图展示了我们如何使用不同的 collective operation（标记为 "f" 和 "g"）在张量并行区域与序列并行区域之间转换。关键挑战是，在保持低显存占用和正确性的同时，高效管理这些转换。
+这张图展示了我们如何使用不同的 collective operation（集体操作，标记为 "f" 和 "g"）在张量并行区域与序列并行区域之间转换。关键挑战是，在保持低显存占用和正确性的同时，高效管理这些转换。
 
 在前向传播中：
 
@@ -718,7 +745,7 @@ NotebookLM 主持人讨论本书下面这些章节的内容。
   * "f*" 是 no-op，因为梯度已经在各 rank 上复制好了
   * "f" 是 all-reduce，用于同步梯度
 
-这些 "f" 和 "f*" 操作被称为 **conjugate** 对，因为它们互相补充：一个在前向传播中是 no-op，另一个就在反向传播中是 all-reduce，反之亦然。
+这些 "f" 和 "f*" 操作被称为 **conjugate**（共轭）对，因为它们互相补充：一个在前向传播中是 no-op，另一个就在反向传播中是 all-reduce，反之亦然。
 
 对于序列并行 (SP)，我们使用标记为 "g" 和 "g*" 的不同操作。具体来说，我们避免在 SP 区域使用 all-reduce，因为那会要求 gather 完整激活并增加峰值显存占用，从而违背 SP 的目的。
 
@@ -752,38 +779,28 @@ NotebookLM 主持人讨论本书下面这些章节的内容。
 
 ![image.png](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/tp_sp_diagram_zoomed.png)
 
-序列并行的一个关键优势是，它降低了我们需要存储的最大激活大小。在只有张量并行时，我们必须在多个位置存储形状为 (b,s,h) 的激活。而有了序列并行后，由于我们总是要么沿序列维度切分，要么沿 hidden dimension 切分，最大激活大小会降低到 \frac{b \cdot s \cdot h}{tp}。
+序列并行的一个关键优势是，它降低了我们需要存储的最大激活大小。在只有张量并行时，我们必须在多个位置存储形状为 $(b,s,h)$ 的激活。而有了序列并行后，由于我们总是要么沿序列维度切分，要么沿 hidden dimension 切分，最大激活大小会降低到 $\frac{b \cdot s \cdot h}{tp}$。
 
 要追踪 TP 和 TP/SP 中所有以不同方式分片的部分确实有点困难。相信我们，我们自己也觉得很难对应，所以做了下面这张小表，总结前向传播期间激活（也就是 `hidden_states`）的形状如何沿 hidden dimension h 和 sequence dimension s 变化：
 
 区域 | 仅 TP | TP + SP  
 ---|---|---  
-进入 TP (Column Linear) | h: 分片（weight_out 被分片）  
-s: 完整 | h: 分片（weight_out 被分片）  
-s: **all-gather** 到完整  
-TP 区域 | h: 分片  
-s: 完整 | h: 分片  
-s: 完整  
-退出 TP (Row Linear) | h: 完整（weight_out 完整 + 为保证正确性执行 **all-reduce**）  
-s: 完整 | h: 完整（weight_out 完整 + 为保证正确性执行 **reduce-scatter**）  
-s: **reduce-scatter** 到分片  
-SP 区域 | h: 完整  
-s: 完整 | h: 完整  
-s: 分片  
+进入 TP (Column Linear) | h: 分片（weight_out 被分片）<br>s: 完整 | h: 分片（weight_out 被分片）<br>s: **all-gather** 到完整  
+TP 区域 | h: 分片<br>s: 完整 | h: 分片<br>s: 完整  
+退出 TP (Row Linear) | h: 完整（weight_out 完整 + 为保证正确性执行 **all-reduce**）<br>s: 完整 | h: 完整（weight_out 完整 + 为保证正确性执行 **reduce-scatter**）<br>s: **reduce-scatter** 到分片  
+SP 区域 | h: 完整<br>s: 完整 | h: 完整<br>s: 分片  
   
 对于 embedding layer：
 
 区域 | 普通 TP | TP + SP  
 ---|---|---  
-Embedding Layer（在 vocab 上分片的 Row Linear） | h: 完整（weight_out 完整 + 为保证正确性执行 **all-reduce**）  
-s: 完整 | h: 完整（weight_out 完整 + 为保证正确性执行 **reduce-scatter**）  
-s: **reduce-scatter** 到分片  
+Embedding Layer（在 vocab 上分片的 Row Linear） | h: 完整（weight_out 完整 + 为保证正确性执行 **all-reduce**）<br>s: 完整 | h: 完整（weight_out 完整 + 为保证正确性执行 **reduce-scatter**）<br>s: **reduce-scatter** 到分片  
   
-通过使用序列并行，我们可以进一步节省激活显存，让 batch size 和 sequence length 超过仅用张量并行时可达到的范围。我们来看看这对前面那个 70B 模型示例意味着什么：
+通过使用序列并行，我们可以进一步节省激活显存，让 batch size 和序列长度超过仅用张量并行时可达到的范围。我们来看看这对前面那个 70B 模型示例意味着什么：
 
 可以看到，我们再次大幅降低了每张 GPU 的最大显存占用，使我们能够在 TP/SP=16 时容纳 16k token 的序列长度，这比普通 TP 情况有所提升！（如上一节所见，TP=16 仍然有点大，但下一节我们会看到如何改进这一点。）
 
-你可能会问，使用 TP+SP 是否比普通 TP 带来更多通信？答案是既是也不是。在普通 TP 的前向传播中，每个 Transformer block 有两个 all-reduce；而在 SP 中，每个 Transformer block 有两个 all-gather 和两个 reduce-scatter。因此 SP 的通信操作数量是 TP 的两倍。但由于 all-reduce 操作可以拆成一个 all-gather + reduce-scatter（见附录中的 A quick focus on Ring AllReduce 小节），它们在通信量上其实是等价的。反向传播也同理，因为我们只是使用每个操作的 conjugate（no-op ↔ allreduce，以及 allgather ↔ reducescatter）。
+你可能会问，使用 TP+SP 是否比普通 TP 带来更多通信？答案是既是也不是。在普通 TP 的前向传播中，每个 Transformer block 有两个 all-reduce；而在 SP 中，每个 Transformer block 有两个 all-gather 和两个 reduce-scatter。因此 SP 的通信操作数量是 TP 的两倍。但由于 all-reduce 操作可以拆成一个 all-gather + reduce-scatter（见附录中的“快速聚焦 Ring AllReduce”小节），它们在通信量上其实是等价的。反向传播也同理，因为我们只是使用每个操作的 conjugate（no-op ↔ all-reduce，以及 all-gather ↔ reduce-scatter）。
 
 如果你一直很仔细，就会注意到我们说的是每层中有 4 个通信操作（Attention 2 个，MLP 2 个）。使用 Tensor + Sequence Parallelism 时，MLP 的 profiling 如下：
 
@@ -791,7 +808,7 @@ s: **reduce-scatter** 到分片
 
 和普通 TP 一样，TP+SP 也不容易与计算重叠，因此吞吐量高度依赖通信带宽。这里同样和普通 TP 一样，TP+SP 通常只在节点内使用（把 TP 度限制在每个节点的 GPU 数量以内，例如 TP≤8）。
 
-我们可以 benchmark 随着张量并行度扩展，这种通信开销如何变得越来越成问题。我们对一个 seqlen 为 4096 的 3B 模型测量 TP + SP 扩展时的吞吐量和显存利用率：
+我们可以通过基准测试观察，随着张量并行度扩展，这种通信开销如何变得越来越成问题。我们对一个 seqlen 为 4096 的 3B 模型测量 TP + SP 扩展时的吞吐量和显存利用率：
 
 这里同样存在计算效率（左图）与显存容量（右图）之间的权衡。更高的并行度通过减少激活显存，可以处理显著更大的 batch size，但它们也会降低单 GPU 吞吐量，尤其是在超过一个与每节点 GPU 数量对应的阈值之后。
 
@@ -899,7 +916,7 @@ All-to-All 方法通常以稍复杂的通信模式为代价，提供更好的显
 为了给你的阅读体验增加一点播客的感觉，阅读时也欢迎收听
 NotebookLM 主持人讨论本书下面这些章节的内容。
 
-在张量并行一节中，我们看到，当试图把 Tensor parallelism 扩展到超过单节点 GPU 数量（通常是 4 或 8）时，会碰到一种带宽更低的网络，叫做“节点间连接”，这会非常明显地损害性能。我们在集群上跨多个节点 benchmark all-reduce 操作时，可以清楚看到这一点（每个节点有 8 张 GPU）：
+在张量并行一节中，我们看到，当试图把张量并行扩展到超过单节点 GPU 数量（通常是 4 或 8）时，会碰到一种带宽更低的网络，叫做“节点间连接”，这会非常明显地损害性能。我们在集群上跨多个节点对 all-reduce 操作做基准测试时，可以清楚看到这一点（每个节点有 8 张 GPU）：
 
 跨不同节点数的节点间通信带宽测量，展示 AllReduce、AllGather 和 ReduceScatter 操作的中位数（线）以及第 5-95 百分位范围（阴影区域）。
 
@@ -930,11 +947,13 @@ NotebookLM 主持人讨论本书下面这些章节的内容。
 
 剩余的空闲时间用灰色表示，通常称为“bubble”。看到这个画面可能会让你很心痛，毕竟我们已经花了这么多时间优化吞吐量。
 
-我们可以通过观察由于 bubble 损失了多少时间，来量化一个流水线设置的效率。假设 t_f 和 t_b 分别是在一个 microbatch 和流水线的一个 stage 上测得的前向传播和反向传播时间（一个常见的简单假设是 t_b \approx 2 \times t_f，你可以在上图中看到这一点）。如果能够完美并行化，理想总时间会是 t_{id}=t_f + t_b。不过，从图中可以数出，由于 pipeline bubble，会有额外时间 t_{pb}=(p-1)*(t_f+t_b)（其中 p 是流水线并行度，也就是上图中的 GPU 数量），即每张 GPU 在其他 GPU 计算时等待的时间。
+我们可以通过观察由于 bubble 损失了多少时间，来量化一个流水线设置的效率。假设 $t_f$ 和 $t_b$ 分别是在一个 microbatch 和流水线的一个 stage 上测得的前向传播和反向传播时间（一个常见的简单假设是 $t_b \approx 2 \times t_f$，你可以在上图中看到这一点）。如果能够完美并行化，理想总时间会是 $t_{id}=t_f + t_b$。不过，从图中可以数出，由于 pipeline bubble，会有额外时间 $t_{pb}=(p-1)\cdot(t_f+t_b)$（其中 $p$ 是流水线并行度，也就是上图中的 GPU 数量），即每张 GPU 在其他 GPU 计算时等待的时间。
 
 我们可以计算额外 bubble 时间与理想时间的比值：
 
-r_{bubble} = \frac{(p-1)*(t_f+t_b)}{t_f+t_b} = p-1
+$$
+r_{bubble} = \frac{(p-1)\cdot(t_f+t_b)}{t_f+t_b} = p-1
+$$
 
 因此，随着增加更多 stage，bubble 时间会增加，利用率会下降。可以看到，朴素实现中的 bubble 可能非常大！
 
@@ -952,9 +971,11 @@ r_{bubble} = \frac{(p-1)*(t_f+t_b)}{t_f+t_b} = p-1
 
 👉 Picotron 中的 AFAB PP 实现（点击展开）
 
-我们来估计这个示例中的 bubble。和第一个示例的区别在于，现在处理 m 个 microbatch 的理想时间是 t_{id} = m*(t_f+t_b)：
+我们来估计这个示例中的 bubble。和第一个示例的区别在于，现在处理 $m$ 个 microbatch 的理想时间是 $t_{id} = m \cdot (t_f+t_b)$：
 
-r_{bubble} = \frac{(p-1)*(t_f+t_b)}{m*(t_f+t_b)} = \frac{p-1}{m}
+$$
+r_{bubble} = \frac{(p-1)\cdot(t_f+t_b)}{m\cdot(t_f+t_b)} = \frac{p-1}{m}
+$$
 
 可以看到，我们可以通过增加更多 microbatch 来对抗 pipeline stage 的一些低效，把 bubble 大小降低 m 倍。
 
@@ -978,11 +999,11 @@ r_{bubble} = \frac{(p-1)*(t_f+t_b)}{m*(t_f+t_b)} = \frac{p-1}{m}
 
 👉 Picotron 中的 1F1B PP 实现（点击展开）
 
-我们来看看 1F1B 流水线并行 schedule 在实践中如何扩展，下面是我们集群上的一些 benchmark：
+我们来看看 1F1B 流水线并行 schedule 在实践中如何扩展，下面是我们集群上的一些基准测试：
 
 ![Throughput scaling of Pipeline Parallelism with varying microbatch sizes](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/pp_1f1b_scaling.png)
 
-左图中，当 microbatch 数量等于或小于 PP 度减一 (m = p - 1) 时，我们看到 pipeline bubble 会带来多么有害的影响：性能很低，而且随着 PP 扩展甚至会下降。右图显示，使用远多于 PP 度的 microbatch (m = 32 \gg p - 1) 有助于提升低 PP 度下的性能，但在非常大的 PP 度下仍然受限。实践中，不可能为了维持 m \gg p - 1 的比例而任意增加 microbatch 数量，因为我们最终会受到目标全局 batch size 的约束。随着我们增加 PP 度，在最大可能 microbatch 数量下，最终仍然不得不按照 r_{bubble} = \frac{p - 1}{m} 增大 bubble 大小。
+左图中，当 microbatch 数量等于或小于 PP 度减一（$m = p - 1$）时，我们看到 pipeline bubble 会带来多么有害的影响：性能很低，而且随着 PP 扩展甚至会下降。右图显示，使用远多于 PP 度的 microbatch（$m = 32 \gg p - 1$）有助于提升低 PP 度下的性能，但在非常大的 PP 度下仍然受限。实践中，不可能为了维持 $m \gg p - 1$ 的比例而任意增加 microbatch 数量，因为我们最终会受到目标全局 batch size 的约束。随着我们增加 PP 度，在最大可能 microbatch 数量下，最终仍然不得不按照 $r_{bubble} = \frac{p - 1}{m}$ 增大 bubble 大小。
 
 有趣的是，在 micro-batch 数量较小时，从一个节点 (p = 8) 扩展到两个节点 (p = 16) 时性能只下降 14%，这比张量并行在类似跨节点场景中通常约 43% 的性能下降要好得多。当碰到带宽更低的节点间网络时，这类行为使流水线并行对于跨多节点的分布式训练尤其有吸引力。
 
@@ -992,7 +1013,7 @@ r_{bubble} = \frac{(p-1)*(t_f+t_b)}{m*(t_f+t_b)} = \frac{p-1}{m}
 
 1F1B schedule 已经让我们改善了显存占用，但对空闲 bubble 的大小改善不多。还能继续推进这个边界吗？
 
-事实证明，如果我们愿意引入一些额外的通信操作，这是可以做到的。是时候谈谈 **_interleaved stages_** 了。
+事实证明，如果我们愿意引入一些额外的通信操作，这是可以做到的。是时候谈谈 **_交错 stage_** 了。
 
 到目前为止，我们只是沿模型深度维度朴素地切分模型，例如把第 1-4 层放在第一张 GPU 上，把第 5-8 层放在第二张 GPU 上。但我们也可以考虑其他切分层的方式，例如把奇数层 1、3、5、7 放在第一张 GPU 上，把偶数层 2、4、6、8 放在第二张 GPU 上。
 
@@ -1000,18 +1021,22 @@ r_{bubble} = \frac{(p-1)*(t_f+t_b)}{m*(t_f+t_b)} = \frac{p-1}{m}
 
 ![pp_1f1b_interleaved.svg](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/pp_1f1b_interleaved.svg)
 
-一个 interleaved pipeline parallelism 示例：一个模型的层分布在 4 张 GPU 上。数字仍然对应 microbatch ID，但为了清晰起见，我们用不同颜色标出了模型最前和最后的层，以说明层如何分布在 GPU 之间。
+一个交错流水线并行示例：一个模型的层分布在 4 张 GPU 上。数字仍然对应 microbatch ID，但为了清晰起见，我们用不同颜色标出了模型最前和最后的层，以说明层如何分布在 GPU 之间。
 
-因此可以看到，对于同一份此前只需要一次通过的计算，模型现在会多次经过每张 GPU，从而产生额外通信。不过，每次前向和反向传播都会除以因子 v，其中 v 是每张 GPU 上的 stage 数或 model chunk 数，因为我们能够更好地交错前向和反向传播。
+因此可以看到，对于同一份此前只需要一次通过的计算，模型现在会多次经过每张 GPU，从而产生额外通信。不过，每次前向和反向传播都会除以因子 $v$，其中 $v$ 是每张 GPU 上的 stage 数或 model chunk 数，因为我们能够更好地交错前向和反向传播。
 
-\begin{aligned} &t;_{pb} = \frac{(p-1)*(t_f+t_b)}{v} \\\ &r;_{bubble} =
-\frac{1}{v}\frac{(p-1)*(t_f+t_b)}{m*(t_f+t_b)} = \frac{p-1}{v*m} \end{aligned}
+$$
+\begin{aligned}
+t_{pb} &= \frac{(p-1)\cdot(t_f+t_b)}{v} \\
+r_{bubble} &= \frac{1}{v}\frac{(p-1)\cdot(t_f+t_b)}{m\cdot(t_f+t_b)} = \frac{p-1}{v\cdot m}
+\end{aligned}
+$$
 
-因此我们现在可以通过增加 microbatch 和 interleaved stage 来降低 bubble，但要注意，从数量上看，通信量也会增加 v 倍，所以这是一个权衡。在下面的图中，你可以看到 p=8 的 PP 设置下的几种配置；其中特殊情况 m=1, v=1 对应朴素流水线并行，v=1 的配置是 AFAB 或 1F1B 设置，而 v \neq 1 是 interleaved 配置。
+因此我们现在可以通过增加 microbatch 和交错 stage 来降低 bubble，但要注意，从数量上看，通信量也会增加 $v$ 倍，所以这是一个权衡。在下面的图中，你可以看到 $p=8$ 的 PP 设置下的几种配置；其中特殊情况 $m=1, v=1$ 对应朴素流水线并行，$v=1$ 的配置是 AFAB 或 1F1B 设置，而 $v \neq 1$ 是交错配置。
 
-这里的调度也会变得更复杂，因为我们必须决定在某张 GPU 的某个时刻，究竟优先处理通过较后层的较早 micro-batch，也就是尽快闭合前向和反向循环（所谓 “depth-first”，即优先让 batch 尽快离开模型），还是优先让较晚的 micro-batch 先通过较早层（所谓 “breadth-first”，即优先尽可能填满流水线）。这个选择在很好的 "Breadth-Fist Pipeline" 论文中有详细解释。
+这里的调度也会变得更复杂，因为我们必须决定在某张 GPU 的某个时刻，究竟优先处理通过较后层的较早 micro-batch，也就是尽快闭合前向和反向循环（所谓 “depth-first”，即优先让 batch 尽快离开模型），还是优先让较晚的 micro-batch 先通过较早层（所谓 “breadth-first”，即优先尽可能填满流水线）。这个选择在很好的 "Breadth-First Pipeline" 论文中有详细解释。
 
-现在你已经具备理解 Llama 3.1 中流水线并行方法的全部要素：它使用 one-forward-one-backward 设置，配合 interleaved stages，并且有一个可在 depth-first 与 breadth-first 之间调节的优先级设置。
+现在你已经具备理解 Llama 3.1 中流水线并行方法的全部要素：它使用 one-forward-one-backward 设置，配合交错 stage，并且有一个可在 depth-first 与 breadth-first 之间调节的优先级设置。
 
 ![pp_llama3.1_schedule.png](https://huggingface.co/spaces/nanotron/ultrascale-playbook/resolve/main/assets/images/pp_llama3.1_schedule.png)
 
@@ -1021,7 +1046,7 @@ r_{bubble} = \frac{(p-1)*(t_f+t_b)}{m*(t_f+t_b)} = \frac{p-1}{m}
 
 最近提出了更复杂的方式来降低 bubble，并达到了接近 “zero bubble” 的状态。这里的秘诀是把涉及的操作拆到更细粒度，以便以最高效的方式交错它们。例如 DeepSeek V3/R1 中名为 DualPipe 的 pipeline 实现方法，就达到了接近 zero bubble 的状态。
 
-DeepSeek V3 技术报告中的终极 "flex"：作者表示他们的设置 "achiev[ed] a near-zero all-to-all communication overhead"。
+DeepSeek V3 技术报告中的终极“炫技”：作者表示他们的设置“实现了接近零的 all-to-all 通信开销”。
 
 我们通过总结 ZeroBubble 工作，简要看看这能如何实现；它是 DualPipe 的前身。ZeroBubble 的基本观察是，矩阵乘法的反向传播其实涉及两个彼此分离的操作：针对输入的 backward operation (B)，以及针对权重的 backward operation (W)：
 
